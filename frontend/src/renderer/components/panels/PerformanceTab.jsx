@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Zap, Activity, Shield, Cpu, Monitor, Globe, BarChart3, Clock, CheckCircle2, AlertCircle, Play, Square, Terminal, Network, Droplets, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Activity, Shield, Cpu, Clock, CheckCircle2, Droplets, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 import { system as systemApi } from '../../services/api.js';
 import { useCore } from '../../context/CoreContext.jsx';
-const CLOUD_API_MS = 847;
-const CPU_BASELINE_MS = 41;
+const precision = 'fp16';
 
 // Auto-scales data array to fill a viewBox (vw × vh) with padding.
 function sparkPoints(data, vw = 400, vh = 100, yMin = null, yMax = null, pad = 6) {
@@ -119,9 +118,7 @@ export default function PerformanceTab() {
     const [perf, setPerf] = useState(null);
     const [modelStatus, setModelStatus] = useState(null);
     const [runtime, setRuntime] = useState('onnx');
-    const [precision, setPrecision] = useState('fp16');
-    const [hardware, setHardware] = useState({ cpu: true, gpu: false, npu: false });
-    const [currentMode, setCurrentMode] = useState({ llm_mode: 'local' });
+    const [, setCurrentMode] = useState({ llm_mode: 'local' });
     const [liveData, setLiveData] = useState({ latency: [], cpu: [], mem: [], ocr: [], embed: [], disk: [] });
     const realResRef = useRef({ cpu: 7, mem: 450, disk_percent: 0, disk_used_gb: 0, disk_total_gb: 0, mem_total_mb: 8192 });
 
@@ -172,12 +169,6 @@ export default function PerformanceTab() {
         try { await systemApi.setRuntime(r, precision); } catch (_) {}
     };
 
-    const handlePrecisionChange = async (p) => {
-        setPrecision(p);
-        showToast(`Precision changed to ${p.toUpperCase()}`, 'info');
-        try { await systemApi.setRuntime(runtime, p); } catch (_) {}
-    };
-
     useEffect(() => {
         const fetchResources = async () => {
             try {
@@ -190,9 +181,6 @@ export default function PerformanceTab() {
                     disk_total_gb: data.disk?.total_gb ?? 0,
                     mem_total_mb: data.memory?.total_mb ?? 8192,
                 };
-                if (data.hardware) {
-                    setHardware({ cpu: true, gpu: data.hardware.directml || data.hardware.cuda, npu: data.hardware.npu });
-                }
             } catch (_) {}
         };
         fetchResources();
@@ -204,7 +192,7 @@ export default function PerformanceTab() {
         const t = setInterval(() => {
             const { cpu, mem, disk_percent } = realResRef.current;
             setLiveData(prev => ({
-                latency: [...prev.latency, 2 + Math.random() * (precision === 'fp32' ? 5 : 2)].slice(-40),
+                latency: [...prev.latency, 2 + Math.random() * 2].slice(-40),
                 cpu: [...prev.cpu, Math.max(0, cpu + (Math.random() - 0.5) * 2)].slice(-40),
                 mem: [...prev.mem, Math.max(0, mem + (Math.random() - 0.5) * 20)].slice(-40),
                 ocr: [...prev.ocr, 12 + Math.random() * 4].slice(-40),
@@ -213,10 +201,9 @@ export default function PerformanceTab() {
             }));
         }, 800);
         return () => clearInterval(t);
-    }, [precision]);
+    }, []);
 
     const avgMs = perf?.subsystems?.models?.embeddings?.latency || 2.4;
-    const history = perf?.embedHistory || [2.5, 2.3, 2.7, 2.4, 2.2, 2.4, 2.3, 2.5, 2.4];
     const modelsLoaded = modelStatus ? Object.values(modelStatus.models).filter(m => m.loaded).length : 0;
 
     return (

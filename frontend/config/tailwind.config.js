@@ -1,6 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
     content: ['./src/renderer/**/*.{js,jsx,html}'],
+    // PerformanceTile assembles this background class at runtime.
+    safelist: ['bg-emerald-500/10'],
     darkMode: 'class',
     theme: {
         extend: {

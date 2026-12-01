@@ -13,8 +13,7 @@ import {
     Hash,
     Zap,
     Upload,
-    Plus,
-    Settings
+    Plus
 } from 'lucide-react';
 
 const COMMANDS = [

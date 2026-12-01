@@ -23,7 +23,7 @@ import Toast from './components/layout/Toast';
 import { backendStatus, projects as projectsApi, getUserId } from './services/api.js';
 import { wasStorageHintShown, markStorageHintShown } from './services/offline/offlineIdentity.js';
 import { ensureDeviceProfile } from './services/system/deviceCapability.js';
-import { Search, FileText, Globe, Zap, Plus, User, LogOut, PanelLeftClose, PanelLeft, Monitor, MoreHorizontal, Trash2, Edit, Copy, ChevronRight, Folder, FolderOpen, FolderPlus, Home, BookOpen, Users, Activity as ActivityIcon, Cpu, X, Wifi, WifiOff, Info, Loader2 } from 'lucide-react';
+import { Search, FileText, Plus, PanelLeftClose, PanelLeft, Monitor, MoreHorizontal, Trash2, Edit, Copy, Folder, FolderPlus, Home, Users, X, Wifi, WifiOff, Info, Loader2 } from 'lucide-react';
 import { useCore } from './context/CoreContext';
 
 const TABS = [
@@ -50,12 +50,11 @@ function PageShell({ children }) {
 export default function App() {
     const {
         isAuthenticated, username, setUsername, theme, setTheme,
-        isNetworkOnline, appMode, toast, setToast, showToast,
+        appMode, toast, setToast, showToast,
         userStream, setUserStream, login, logout, offlineEngineReady
     } = useCore();
 
     const [activeTab, setActiveTab] = useState('knowledge');
-    const [stats, setStats] = useState({ documents: 0, embeddings: 0, subjects: [] });
     const [perfProvider, setPerfProvider] = useState('cpu');
 
     // 'checking' | 'online' | 'offline'
@@ -66,7 +65,6 @@ export default function App() {
     const [showProfileModal, setShowProfileModal] = useState(false);
     const [showStreamSelector, setShowStreamSelector] = useState(!localStorage.getItem('cortex-user-stream'));
     const [showCommandPalette, setShowCommandPalette] = useState(false);
-    const [activeChatId, setActiveChatId] = useState('c1');
     const [activeProjectId, setActiveProjectId] = useState(null);
     const [showCreateProject, setShowCreateProject] = useState(false);
     const [projects, setProjects] = useState([]);
@@ -241,10 +239,6 @@ export default function App() {
         return () => clearInterval(perfPollRef.current);
     }, []);
 
-    const toggleWs = (id) => {
-        setWsExpanded(prev => ({ ...prev, [id]: !prev[id] }));
-    };
-
     const handleStreamSelect = (streamId) => {
         localStorage.setItem('cortex-user-stream', streamId);
         setUserStream(streamId);
@@ -264,8 +258,6 @@ export default function App() {
                 const result = await window.electronAPI.uploadPdf();
                 if (result && result.success) {
                     showToast(`Indexed "${result.title}" (${result.chunks} chunks)`);
-                    const newStats = await window.electronAPI.getStats();
-                    setStats(newStats);
                 } else if (result && result.error) {
                     showToast(result.error, 'error');
                 }

@@ -12,8 +12,4 @@ async function record(userId, action, { resourceType = null, resourceId = null, 
     }
 }
 
-async function listForUser(userId, { limit = 100 } = {}) {
-    return activityLogRepository.listForUser(userId, limit);
-}
-
-module.exports = { record, listForUser };
+module.exports = { record };

@@ -9,10 +9,9 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
 const desktopEnv = {};
 require('dotenv').config({ path: path.join(__dirname, '../../../.env'), processEnv: desktopEnv, quiet: true });
-for (const name of ['NODE_ENV', 'CORTEX_CLOUD_API_URL', 'CORTEX_OPEN_DEVTOOLS', 'CORTEX_MESH_EXPERIMENTAL', 'OLLAMA_ENDPOINT']) {
+for (const name of ['NODE_ENV', 'CORTEX_CLOUD_API_URL', 'CORTEX_OPEN_DEVTOOLS', 'CORTEX_MESH_EXPERIMENTAL']) {
     if (desktopEnv[name] !== undefined) process.env[name] ??= desktopEnv[name];
 }
 
@@ -122,9 +121,6 @@ function startCloudSyncLoop() {
 // but is removed on explicit logout, causing the landing page to show again.
 function sessionFilePath() {
     return path.join(app.getPath('userData'), 'cortex-session.json');
-}
-function hasSession() {
-    return fs.existsSync(sessionFilePath());
 }
 function readSession() {
     try { return JSON.parse(fs.readFileSync(sessionFilePath(), 'utf8')); }
@@ -730,7 +726,7 @@ function registerIpcHandlers() {
         if (!mainWindow || !mainWindow.setTitleBarOverlay) return;
         try {
             mainWindow.setTitleBarOverlay(settings);
-        } catch (error) {
+        } catch {
             // Frameless windows may not have overlay enabled on all platforms.
             // Keep this as a non-fatal best-effort update.
         }

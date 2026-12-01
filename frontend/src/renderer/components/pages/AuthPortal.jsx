@@ -1,81 +1,10 @@
-import React, { useMemo, useState, useRef, useEffect, useCallback, memo } from 'react';
-import { ArrowRight, ChevronDown, GraduationCap, Lock, Mail, School, UserCircle2, Check, Eye, EyeOff, Loader2, WifiOff, Radio } from 'lucide-react';
+import React, { useState, useEffect, useCallback, memo } from 'react';
+import { ArrowRight, GraduationCap, Lock, Mail, School, UserCircle2, Check, Eye, EyeOff, Loader2, WifiOff, Radio } from 'lucide-react';
 import WindowControls from '../layout/WindowControls';
 import { hasLocalIdentity, getValidatedLocalIdentity, setMeshConsent } from '../../services/offline/offlineIdentity.js';
 import { useMeshDiscovery } from '../../hooks/useMeshDiscovery.js';
-import { auth as authApi, reference as referenceApi } from '../../services/api.js';
+import { auth as authApi } from '../../services/api.js';
 import { ensureDeviceProfile } from '../../services/system/deviceCapability.js';
-
-const SelectField = memo(function SelectField({ label, value, onChange, options, disabled = false, placeholder = 'Select' }) {
-    const [isOpen, setIsOpen] = useState(false);
-    const dropdownRef = useRef(null);
-
-    useEffect(() => {
-        function handleClickOutside(event) {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-                setIsOpen(false);
-            }
-        }
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, []);
-
-    return (
-        <div className="block space-y-1.5" ref={dropdownRef}>
-            <span className="block text-xs font-semibold tracking-wide text-slate-500 dark:text-dark-400 uppercase">{label}</span>
-            <div className="relative">
-                <div
-                    onClick={(e) => {
-                        e.preventDefault();
-                        if (!disabled) setIsOpen(!isOpen);
-                    }}
-                    onKeyDown={(e) => {
-                        if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
-                            e.preventDefault();
-                            setIsOpen(!isOpen);
-                        }
-                    }}
-                    className={`w-full relative flex items-center rounded-xl border bg-slate-50 dark:bg-dark-950 px-3 py-2.5 pr-10 text-sm font-semibold transition-all focus-within:border-synapse-400 focus-within:ring-2 focus-within:ring-synapse-500/20 ${disabled ? 'opacity-60 cursor-not-allowed border-slate-200 dark:border-dark-700' : 'cursor-pointer border-slate-200 dark:border-dark-700'}`}
-                >
-                    <input
-                        type="text"
-                        readOnly
-                        value={value || ''}
-                        placeholder={placeholder}
-                        disabled={disabled}
-                        className={`w-full bg-transparent outline-none cursor-pointer text-slate-700 dark:text-dark-100 text-ellipsis ${value ? '' : 'placeholder-slate-400 dark:placeholder-dark-500'}`}
-                    />
-                    <ChevronDown
-                        size={15}
-                        className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-dark-400 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-                    />
-                </div>
-
-                {isOpen && !disabled && (
-                    <div className="absolute z-50 w-full mt-1.5 bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-xl shadow-lg shadow-black/5 dark:shadow-black/20 overflow-hidden py-1 max-h-60 overflow-y-auto scrollbar-thin">
-                        <button
-                            type="button"
-                            onClick={() => { onChange(''); setIsOpen(false); }}
-                            className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-dark-800 ${!value ? 'text-synapse-600 dark:text-synapse-400 font-bold bg-slate-50 dark:bg-dark-900/50' : 'text-slate-600 dark:text-dark-300 font-medium'}`}
-                        >
-                            {placeholder}
-                        </button>
-                        {options.map((opt) => (
-                            <button
-                                key={opt}
-                                type="button"
-                                onClick={() => { onChange(opt); setIsOpen(false); }}
-                                className={`w-full text-left px-3 py-2 text-sm transition-colors hover:bg-slate-100 dark:hover:bg-dark-800 ${value === opt ? 'text-synapse-600 dark:text-synapse-400 font-bold bg-slate-50 dark:bg-dark-900/50' : 'text-slate-700 dark:text-dark-100 font-medium'}`}
-                            >
-                                {opt}
-                            </button>
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
-    );
-});
 
 const InputField = memo(function InputField({ label, value, onChange, type = 'text', placeholder = '' }) {
     const [showPassword, setShowPassword] = useState(false);
@@ -111,13 +40,6 @@ export default function AuthPortal({ onAuthSuccess }) {
     const [mode, setMode] = useState('signin');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const [referencesLoading, setReferencesLoading] = useState(false);
-    const [dependentOptionsLoading, setDependentOptionsLoading] = useState(false);
-    const [referencesError, setReferencesError] = useState('');
-    const [districts, setDistricts] = useState([]);
-    const [degrees, setDegrees] = useState([]);
-    const [colleges, setColleges] = useState([]);
-    const [courses, setCourses] = useState([]);
 
     // ── Offline login detection ──────────────────────────────────────────────
     const [isOffline, setIsOffline] = useState(false);

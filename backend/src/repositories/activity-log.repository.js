@@ -8,12 +8,4 @@ async function insert(userId, action, { resourceType, resourceId, metadata }) {
     );
 }
 
-async function listForUser(userId, limit) {
-    const { rows } = await query(
-        'SELECT * FROM activity_logs WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2',
-        [userId, limit]
-    );
-    return rows;
-}
-
-module.exports = { insert, listForUser };
+module.exports = { insert };

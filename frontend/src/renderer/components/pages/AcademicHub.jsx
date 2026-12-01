@@ -13,15 +13,11 @@ import {
     CheckCircle2,
     Clock,
     Database,
-    Type as TypeIcon,
     Layers,
-    User,
     Plus
 } from 'lucide-react';
-import { notes as notesApi, getUserId } from '../../services/api.js';
+import { notes as notesApi } from '../../services/api.js';
 import UploadNoteModal from '../shared/UploadNoteModal';
-
-const MOCK_NOTES = [];
 
 const FilterSection = ({ title, children, defaultOpen = true }) => {
     const [isOpen, setIsOpen] = useState(defaultOpen);

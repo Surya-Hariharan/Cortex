@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
     Folder, Plus, Mic, ChevronDown, Upload, FileText,
-    Bookmark, Trash2, MoreHorizontal, Search, Settings,
-    ArrowUp, Pencil, X, Info
+    Bookmark, Trash2, MoreHorizontal, Search, ArrowUp, Pencil, Info
 } from 'lucide-react';
 
 const SORT_OPTIONS = ['Newest', 'Oldest'];

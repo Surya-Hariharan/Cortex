@@ -16,7 +16,7 @@ Use `npm run dev:frontend` for development or `npm run build` to build the rende
 ## Current feature boundaries
 
 - Workspace editing and PDF import use local storage. The PDF importer extracts text and accepts files up to 25 MB. Scanned documents need OCR elsewhere.
-- The local search service can return ranked excerpts, while the Knowledge screen still uses a placeholder. The generation providers are simulated.
+- The local search service can return ranked excerpts. The Knowledge screen still uses a placeholder for search and generated answers.
 - Cloud sync supports notes and workspace pages. A second device needs the account's content key, whose automatic transfer is pending.
 - LAN discovery requires consent. The share action reports reachable peers.
 

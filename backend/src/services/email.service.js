@@ -3,7 +3,6 @@ const logger = require('../utils/logger');
 const mailerliteProvider = require('./providers/mailerlite.provider');
 const accountTemplates = require('../templates/account');
 const collaborationTemplates = require('../templates/collaboration');
-const productTemplates = require('../templates/product');
 
 // Provider interface: send({to, subject, html, text}) -> Promise<void>.
 // Every provider is expected to be best-effort — log and return on failure,
@@ -65,33 +64,6 @@ async function sendWorkspaceInvitationEmail(to, workspaceName, inviteLink, invit
     await send(to, collaborationTemplates.workspaceInvitation({ workspaceName, inviteLink, inviterName }));
 }
 
-async function sendProjectInvitationEmail(to, projectName, inviteLink, inviterName) {
-    await send(to, collaborationTemplates.projectInvitation({ projectName, inviteLink, inviterName }));
-}
-
-async function sendShareNotificationEmail(to, resourceName, sharedByName) {
-    await send(to, collaborationTemplates.shareNotification({ resourceName, sharedByName }));
-}
-
-async function sendTeamUpdateEmail(to, workspaceName, summary) {
-    await send(to, collaborationTemplates.teamUpdate({ workspaceName, summary }));
-}
-
-// ── Product (marketing/announcement — callers are responsible for only
-// passing recipients who opted in, via user_profiles.preferences) ─────────
-
-async function sendReleaseAnnouncementEmail(to, version, highlights) {
-    await send(to, productTemplates.releaseAnnouncement({ version, highlights }));
-}
-
-async function sendSecurityNoticeEmail(to, summary) {
-    await send(to, productTemplates.securityNotice({ summary }));
-}
-
-async function sendNewsletterOptInConfirmationEmail(to) {
-    await send(to, productTemplates.newsletterOptInConfirmation());
-}
-
 module.exports = {
     sendVerificationEmail,
     sendWelcomeEmail,
@@ -100,10 +72,4 @@ module.exports = {
     sendNewDeviceAlertEmail,
     sendAccountDeletionConfirmationEmail,
     sendWorkspaceInvitationEmail,
-    sendProjectInvitationEmail,
-    sendShareNotificationEmail,
-    sendTeamUpdateEmail,
-    sendReleaseAnnouncementEmail,
-    sendSecurityNoticeEmail,
-    sendNewsletterOptInConfirmationEmail,
 };

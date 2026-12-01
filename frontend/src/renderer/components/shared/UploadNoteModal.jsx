@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
     X,
     Upload,
-    FileText,
     CheckCircle2,
     ChevronRight,
     ChevronLeft,

@@ -36,7 +36,6 @@ const config = {
     },
 
     emailProvider: process.env.EMAIL_PROVIDER || 'console',
-    pushProvider: process.env.PUSH_PROVIDER || 'noop',
 
     mailerlite: {
         apiKey: process.env.MAILERLITE_API_KEY,

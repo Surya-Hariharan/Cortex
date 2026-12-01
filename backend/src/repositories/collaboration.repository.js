@@ -175,11 +175,6 @@ async function createOrganization({ name, ownerId }) {
     });
 }
 
-async function findOrganizationById(id) {
-    const { rows } = await query('SELECT * FROM organizations WHERE id = $1', [id]);
-    return rows[0] || null;
-}
-
 async function addOrganizationMember(orgId, userId, role = 'member') {
     const { rows } = await query(
         `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, $3)
@@ -219,7 +214,6 @@ module.exports = {
     listInvitationsForWorkspace,
     respondToInvitation,
     createOrganization,
-    findOrganizationById,
     addOrganizationMember,
     removeOrganizationMember,
     getOrganizationMemberRole,

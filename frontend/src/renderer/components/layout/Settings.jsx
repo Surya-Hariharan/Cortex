@@ -2,8 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
     Settings as SettingsIcon, Bell, Palette, Database, ShieldCheck, User,
     LogOut, X, ChevronRight, ChevronDown, Check, Sun, Moon, Monitor as MonitorIcon,
-    Cpu, Download, Trash2, Archive, Shield, Eye, EyeOff, AlertTriangle, Pencil,
-    Activity, Zap, Cloud, RefreshCw, Smartphone
+    Cpu, Download, Eye, EyeOff, AlertTriangle, Pencil, Cloud, RefreshCw, Smartphone
 } from 'lucide-react';
 import DocumentStatus from '../panels/DocumentStatus';
 import PerformanceTab from '../panels/PerformanceTab';

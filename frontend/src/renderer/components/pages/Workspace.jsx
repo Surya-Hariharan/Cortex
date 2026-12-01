@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { FileText, Plus, MoreVertical, Trash2, Clock, Hash } from 'lucide-react';
+import { FileText, Plus, Trash2, Hash } from 'lucide-react';
 import { workspacePages } from '../../services/api.js';
 import CortexEditor from '../editor/CortexEditor';
 
@@ -36,7 +36,7 @@ export default function Workspace({ onToast }) {
         try {
             const page = await workspacePages.get(id);
             setEditorContent(page ? JSON.parse(page.content || '{}') : {});
-        } catch (err) {
+        } catch {
             onToast?.('Failed to load page content', 'error');
         }
     };
@@ -47,7 +47,7 @@ export default function Workspace({ onToast }) {
             await workspacePages.create(id, 'Untitled Page', '{}');
             await loadPages();
             handleSelectPage(id);
-        } catch (err) {
+        } catch {
             onToast?.('Failed to create page', 'error');
         }
     };
@@ -61,7 +61,7 @@ export default function Workspace({ onToast }) {
                 setEditorContent(null);
             }
             await loadPages();
-        } catch (err) {
+        } catch {
             onToast?.('Failed to delete page', 'error');
         }
     };

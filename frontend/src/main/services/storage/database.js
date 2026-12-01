@@ -153,14 +153,6 @@ class DatabaseWrapper {
         this.db = database;
     }
 
-    insertDocument(title, subject, content, chunkIndex = 0) {
-        const stmt = this.db.prepare(
-            'INSERT INTO documents (title, subject, content, chunk_index) VALUES (?, ?, ?, ?)'
-        );
-        const result = stmt.run(title, subject, encryptText(content), chunkIndex);
-        return result.lastInsertRowid;
-    }
-
     // ── Users ─────────────────────────────────────────────────────────────
 
     createUser(email, passwordHash, fullName) {
@@ -173,14 +165,6 @@ class DatabaseWrapper {
 
     getUserByEmail(email) {
         return this.db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-    }
-
-    insertEmbedding(docId, vector) {
-        const buffer = encryptEmbedding(vector);
-        const stmt = this.db.prepare(
-            'INSERT INTO embeddings (doc_id, vector) VALUES (?, ?)'
-        );
-        stmt.run(docId, buffer);
     }
 
     getAllEmbeddings() {
@@ -201,16 +185,6 @@ class DatabaseWrapper {
         }));
     }
 
-    getDocumentById(docId) {
-        return this.db.prepare('SELECT * FROM documents WHERE id = ?').get(docId);
-    }
-
-    searchDocumentsByText(query) {
-        return this.db.prepare(
-            'SELECT * FROM documents WHERE content LIKE ? LIMIT 20'
-        ).all(`%${query}%`);
-    }
-
     getStats() {
         const docCount = this.db.prepare('SELECT COUNT(*) as count FROM documents').get();
         const embCount = this.db.prepare('SELECT COUNT(*) as count FROM embeddings').get();
@@ -222,7 +196,6 @@ class DatabaseWrapper {
         };
     }
 
-    // Bulk insert for setup script
     insertBatch(documents) {
         const insertDoc = this.db.prepare(
             'INSERT INTO documents (title, subject, content, chunk_index) VALUES (?, ?, ?, ?)'

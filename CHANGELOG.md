@@ -1,22 +1,19 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [Unreleased]
-### Added
-- Optional Cloud Backend powered by Supabase and MailerLite for cross-device synchronization and collaboration.
-- Local-first document storage and vector search using BGE embeddings.
-- Offline generative AI answers via Ollama/Phi-3.
-- Complete desktop app infrastructure using Electron.
-- Secure local authentication (bcrypt) out of the box without requiring internet.
-- Initial mesh network experiments for LAN sharing.
+## Unreleased
 
 ### Changed
-- Standardized the Electron IPC communication layer.
-- Upgraded the React UI stack to integrate with local AI services seamlessly.
+
+- Split the desktop frontend and cloud backend into independent packages with separate CI jobs.
+- Rewrote setup, architecture, API, database, and security documentation around the current implementation.
+- Updated dependencies identified by the npm security audit.
 
 ### Fixed
-- Stabilized the local SQLite storage driver for high-throughput note taking.
+
+- Preserve concurrent sync edits as conflict copies, including edits that arrive while a push is in flight.
+- Check organization membership privileges and bind invitation responses to the intended confirmed account.
+- Allow offline PDF import, terminate PDF chunking, and limit file size.
+- Open the desktop window before optional model initialization and start LAN discovery through the consent setting.
+- Preserve an unreadable encryption key for recovery.
+
+See the [security audit](backend/docs/SECURITY.md) for remaining findings.

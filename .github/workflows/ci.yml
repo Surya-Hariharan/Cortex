@@ -4,46 +4,62 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  frontend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
-          cache-dependency-path: apps/desktop/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Install desktop dependencies
-        working-directory: apps/desktop
+      - name: Install dependencies
         run: npm ci
 
-      - name: npm audit
-        working-directory: apps/desktop
-        run: npm audit --audit-level=high
-        continue-on-error: true
+      - name: Rebuild SQLite for Electron
+        run: npm run rebuild
 
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: apps/desktop/package-lock.json
-
-      - name: Install desktop dependencies
-        working-directory: apps/desktop
-        run: npm ci
+      - name: Test frontend
+        run: npm test
 
       - name: Build renderer
-        working-directory: apps/desktop
         run: npm run build
 
       - name: Verify bundle exists
-        run: test -f apps/desktop/dist/renderer/index.html
+        run: test -f dist/renderer/index.html
+
+      - name: npm audit
+        run: npm audit --audit-level=high
+
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test backend
+        run: npm test
+
+      - name: npm audit
+        run: npm audit --audit-level=high
 

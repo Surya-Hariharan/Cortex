@@ -1,1 +1,19 @@
-{"name":"cortex","version":"1.0.0","description":"Offline-first AI productivity platform for students.","private":true}
+{
+  "name": "cortex",
+  "version": "1.0.0",
+  "description": "Offline-first AI productivity platform for students.",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "setup:frontend": "npm --prefix frontend run setup",
+    "setup:backend": "npm --prefix backend ci",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build": "npm --prefix frontend run build",
+    "test": "npm run test:frontend && npm run test:backend",
+    "test:frontend": "npm --prefix frontend test",
+    "test:backend": "npm --prefix backend test"
+  }
+}

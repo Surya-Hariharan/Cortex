@@ -1,32 +1,13 @@
-# ──────────────────────────────────────────────────────────────
-# Cortex — .gitignore
-# ──────────────────────────────────────────────────────────────
-
-# ── Node / Frontend ───────────────────────────────────────────
+# Dependencies, build artifacts, and coverage
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
-.pnp
-.pnp.js
-.yarn/cache
-.yarn/unplugged
-.yarn/build-state.yml
-
-# ── Build output ──────────────────────────────────────────────
 dist/
 build/
 out/
-*.tsbuildinfo
-
-# ── Webpack / bundler caches ──────────────────────────────────
-.cache/
-.parcel-cache/
-.webpack/
-
-# ── Electron packaging ────────────────────────────────────────
 release/
+coverage/
+.cache/
+.webpack/
+*.tsbuildinfo
 *.dmg
 *.exe
 *.deb
@@ -34,122 +15,59 @@ release/
 *.AppImage
 *.snap
 
-# ── Python ────────────────────────────────────────────────────
-__pycache__/
-**/__pycache__/
-*.py[cod]
-*.pyc
-*.pyo
-*.pyc.*
-**/*.pyc
-**/*.pyo
-*$py.class
-*.pyo
-*.pyd
-
-# Virtual environments
-.venv/
-venv/
-env/
-.env_python/
-ENV/
-env.bak/
-venv.bak/
-Pipfile.lock
-
-# Distribution / packaging
-*.egg
-*.egg-info/
-dist/
-eggs/
-.eggs/
-wheels/
-*.whl
-MANIFEST
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Pytest / coverage
-.pytest_cache/
-.hypothesis/
-.coverage
-.coverage.*
-coverage/
-htmlcov/
-.tox/
-.nox/
-nosetests.xml
-coverage.xml
-*.cover
-
-# Type checking / linting
-.mypy_cache/
-.dmypy.json
-dmypy.json
-.ruff_cache/
-.pytype/
-
-# Jupyter
-.ipynb_checkpoints/
-*.ipynb
-
-# ── Secrets & environment ─────────────────────────────────────
+# Private environment and key material
 .env
-.env.local
-.env.development
-.env.production
-.env.staging
-# Keep the example template:
+.env.*
 !.env.example
+*.pem
+*.key
+*.pfx
+*.p12
 
-# ── Runtime data (generated at startup) ───────────────────────
+# Local application data and model assets
 data/
-models/
-
-# ── Database files ────────────────────────────────────────────
+/frontend/models/
 *.db
+*.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
-*-shm
-*-wal
+*.sqlite3-*
+cortex-*-key.json
+cortex-cloud-session.json
+cortex-session.json
 
-# ── Logs ──────────────────────────────────────────────────────
+# Logs, temporary files, and editor state
 logs/
 *.log
-
-# ── OS artifacts ──────────────────────────────────────────────
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-desktop.ini
-
-# ── Editor ────────────────────────────────────────────────────
-.idea/
-.vscode/settings.json
-.vscode/launch.json
-*.sw?
-*.sublime-workspace
-*.suo
-*.user
-*.userosscache
-*.sln.docstates
-
-# ── Testing ───────────────────────────────────────────────────
-coverage/
-.nyc_output/
-
-# ── Misc ──────────────────────────────────────────────────────
-Mockframes/
-tmp/
-temp/
 *.local
 *.bak
 *.tmp
 *.temp
+tmp/
+temp/
+.idea/
+.vscode/settings.json
+.vscode/launch.json
+*.sw?
+*.suo
+*.user
+.vs/
 
-# ── Scripts & Utilities ───────────────────────────────────────
+# OS-generated files
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# Local scripts and Python caches
 partial_wipe/
+Mockframes/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

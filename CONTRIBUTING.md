@@ -1,38 +1,22 @@
 # Contributing to Cortex
 
-First off, thank you for considering contributing to Cortex. It's people like you that make Cortex such a great tool.
+## From issue to pull request
 
-## Where do I go from here?
+1. Open or claim a [GitHub issue](https://github.com/Surya-Hariharan/Cortex/issues). Describe the user outcome, acceptance criteria, and offline behavior where relevant.
+2. Branch from `main`. Use a descriptive name such as `325-fix-page-sync`. For changes spanning both packages, agree on the API request, response, and errors in the issue.
+3. Open a focused pull request linked to the issue. Include verification results and any setup, migration, or behavior changes.
+4. Review the acceptance criteria and CI results before merging.
 
-If you've noticed a bug or have a feature request, make sure to check our [Issues](https://github.com/yourname/cortex/issues) first to see if someone else has already created one. If not, go ahead and [create one](https://github.com/yourname/cortex/issues/new)!
+## Naming and ownership
 
-## Fork & create a branch
+| Area | Location and convention |
+| --- | --- |
+| React | `frontend/src/renderer/`, PascalCase components and `useSomething.js` hooks |
+| Electron | `frontend/src/main/`, camelCase services exposed to React through preload |
+| Cloud API | `backend/src/`, `domain.layer.js` with kebab-case compound domains |
+| Migrations | `backend/src/db/migrations/`, sequential `NNN_description.sql` names |
+| Tests | Each package's `tests/` folder, `behavior.test.cjs` names |
 
-If this is something you think you can fix, then fork Cortex and create a branch with a descriptive name.
+Run `npm run test:frontend` and `npm run build` for desktop changes. Run `npm run test:backend` for API changes. Use `npm test` for changes that cross the boundary. See the [verification guide](backend/docs/TESTING.md) for live tests.
 
-A good branch name would be (where issue #325 is the ticket you're working on):
-
-```sh
-git checkout -b 325-add-dark-mode
-```
-
-## Get the test suite running
-
-Make sure you're using Node.js version 18 or higher.
-Run `npm install` and `npm run rebuild` to fetch all dependencies and configure the native modules.
-
-```sh
-npm test
-```
-
-## Implement your fix or feature
-
-At this point, you're ready to make your changes. Feel free to ask for help; everyone is a beginner at first.
-
-## Code Review Process
-
-The core team looks at Pull Requests on a regular basis. We will give feedback and ask for changes, or we might accept the pull request right away. Once it is approved, it will be merged into the `main` branch.
-
-## Community
-
-Remember to follow our [Code of Conduct](./CODE_OF_CONDUCT.md). We want to maintain a respectful and inclusive environment for everyone.
+Follow the [code of conduct](CODE_OF_CONDUCT.md). Report potential vulnerabilities through the [security policy](SECURITY.md).

@@ -108,7 +108,7 @@ body {
     margin-top: 4px;
   }
 
-  /* Base class — ALWAYS applied to every sidebar item */
+  /* Base class - ALWAYS applied to every sidebar item */
   .sidebar-nav-item {
     @apply flex items-center w-full rounded-xl text-[13px] font-bold transition-colors duration-150 relative;
     height: 36px;
@@ -121,7 +121,7 @@ body {
     @apply bg-slate-200/50 dark:bg-dark-800/80 text-slate-900 dark:text-dark-50;
   }
 
-  /* Modifier — applied IN ADDITION to .sidebar-nav-item */
+  /* Modifier - applied IN ADDITION to .sidebar-nav-item */
   .sidebar-nav-item-active {
     @apply bg-slate-200/80 dark:bg-dark-800 text-synapse-600 dark:text-synapse-400 shadow-sm;
   }
@@ -342,4 +342,55 @@ body {
 
 .stagger-5 {
   animation-delay: 0.25s;
+}
+
+@keyframes authMorphRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0) scale(0.985);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes authMorphLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0) scale(0.985);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes authMorphFade {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-auth-morph-right {
+  animation: authMorphRight 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-auth-morph-left {
+  animation: authMorphLeft 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-auth-morph-fade {
+  animation: authMorphFade 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }

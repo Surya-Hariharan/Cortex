@@ -1,0 +1,173 @@
+.cortex-prompt {
+    --prompt-surface: #f4f4f5;
+    --prompt-ink: #18181b;
+    --prompt-menu: #fff;
+    --prompt-edge: #e4e4e7;
+    --prompt-muted: #60606b;
+    --prompt-hover: #e7e7eb;
+    --prompt-focus: #6366f1;
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--prompt-edge);
+    border-radius: 24px;
+    background: var(--prompt-surface);
+    color: var(--prompt-ink);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.dark .cortex-prompt {
+    --prompt-surface: #27272a;
+    --prompt-ink: #f5f5f5;
+    --prompt-menu: #323236;
+    --prompt-edge: #3f3f46;
+    --prompt-muted: #b5b5bf;
+    --prompt-hover: #3a3a40;
+    --prompt-focus: #a5b4fc;
+    box-shadow: 0 8px 22px rgb(0 0 0 / 25%);
+}
+
+.cortex-prompt:focus-within {
+    border-color: var(--prompt-focus);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--prompt-focus) 16%, transparent);
+}
+
+.cortex-prompt__input {
+    field-sizing: content;
+    width: 100%;
+    min-height: 22px;
+    max-height: 110px;
+    padding-inline: 2px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    resize: none;
+    background: transparent;
+    color: inherit;
+    font-size: 14px;
+    line-height: 22px;
+    outline: none;
+}
+
+.cortex-prompt__input::placeholder {
+    color: var(--prompt-muted);
+}
+
+.cortex-prompt__toolbar,
+.cortex-prompt__tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.cortex-prompt__tools {
+    position: relative;
+}
+
+.cortex-prompt__tool,
+.cortex-prompt__send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    border-radius: 8px;
+    padding-inline: 7px;
+    color: var(--prompt-muted);
+    font-size: 12px;
+    font-weight: 600;
+    transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.cortex-prompt__tool:hover,
+.cortex-prompt__tool[aria-expanded='true'] {
+    background: var(--prompt-hover);
+    color: var(--prompt-ink);
+}
+
+.cortex-prompt__send {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-inline-start: auto;
+    padding: 0;
+    border-radius: 9999px;
+    background: var(--prompt-ink);
+    color: var(--prompt-surface);
+}
+
+.cortex-prompt__send:disabled {
+    background: var(--prompt-hover);
+    color: var(--prompt-muted);
+    cursor: default;
+}
+
+.cortex-prompt__send:active:not(:disabled) {
+    transform: scale(.94);
+}
+
+.cortex-prompt__glyph {
+    position: absolute;
+    transition: opacity 160ms ease, transform 220ms cubic-bezier(.23, 1, .32, 1);
+}
+
+.cortex-prompt__glyph.is-hidden {
+    opacity: 0;
+    transform: scale(.65) rotate(-8deg);
+}
+
+.cortex-prompt__menu {
+    position: absolute;
+    inset-inline-start: 0;
+    bottom: calc(100% + 8px);
+    z-index: 50;
+    width: min(240px, calc(100vw - 48px));
+    max-height: min(240px, 40dvh);
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--prompt-edge);
+    border-radius: 12px;
+    background: var(--prompt-menu);
+    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 35%);
+    animation: cortex-prompt-pop 160ms ease-out;
+}
+
+.cortex-prompt__option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    border-radius: 8px;
+    color: var(--prompt-ink);
+    text-align: start;
+    font-size: 12px;
+}
+
+.cortex-prompt__option:hover,
+.cortex-prompt__option[aria-pressed='true'] {
+    background: var(--prompt-hover);
+}
+
+.cortex-prompt button:focus-visible {
+    outline: 2px solid var(--prompt-focus);
+    outline-offset: -2px;
+}
+
+@keyframes cortex-prompt-pop {
+    from { opacity: 0; transform: translateY(4px) scale(.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cortex-prompt,
+    .cortex-prompt__menu,
+    .cortex-prompt__tool,
+    .cortex-prompt__send,
+    .cortex-prompt__glyph {
+        animation: none;
+        transition: none;
+    }
+}

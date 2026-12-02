@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-    Folder, Plus, Mic, ChevronDown, Upload, FileText,
-    Bookmark, Trash2, MoreHorizontal, Search, ArrowUp, Pencil, Info
+    Folder, Plus, ChevronDown, Upload, FileText,
+    Bookmark, Trash2, MoreHorizontal, Search, Pencil, Info
 } from 'lucide-react';
+import PromptBar from '../shared/PromptBar';
 
 const SORT_OPTIONS = ['Newest', 'Oldest'];
 const TYPE_OPTIONS = ['All', 'Files', 'Saves'];
@@ -70,8 +71,8 @@ export default function ProjectView({ project, onNewChat, onToast, onDeleteProje
         e.target.value = '';
     };
 
-    const handleNewChat = () => {
-        onNewChat?.(project.id, newChatText.trim());
+    const handleNewChat = (text) => {
+        onNewChat?.(project.id, text);
         setNewChatText('');
     };
 
@@ -80,7 +81,7 @@ export default function ProjectView({ project, onNewChat, onToast, onDeleteProje
             {/* Session-only notice */}
             <div className="flex items-center gap-2 px-4 py-2 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/40 text-amber-700 dark:text-amber-300 text-xs font-medium flex-shrink-0">
                 <Info size={13} className="flex-shrink-0" />
-                Projects are local to this session — chat and file sync will be available in a future release.
+                Projects are local to this session - chat and file sync will be available in a future release.
             </div>
             <div className="flex-1 overflow-y-auto custom-scrollbar">
                 <div className="max-w-2xl mx-auto px-6 pt-12 pb-10">
@@ -139,38 +140,23 @@ export default function ProjectView({ project, onNewChat, onToast, onDeleteProje
                         </div>
                     </div>
 
-                    {/* ── New chat input bar ─────────────────────────────── */}
-                    <div className="flex items-center gap-3 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-[24px] px-5 py-3.5 mb-8 shadow-sm hover:shadow-md focus-within:shadow-lg focus-within:border-slate-300 dark:focus-within:border-dark-600 transition-all duration-300">
-                        <button 
-                            onClick={() => fileInputRef.current?.click()}
-                            className="p-1.5 rounded-full text-slate-400 dark:text-dark-500 hover:text-slate-700 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors flex-shrink-0"
-                        >
-                            <Plus size={18} />
-                        </button>
-                        <input
-                            type="text"
+                    <div className="mb-8">
+                        <PromptBar
                             value={newChatText}
-                            onChange={e => setNewChatText(e.target.value)}
-                            onKeyDown={e => e.key === 'Enter' && handleNewChat()}
+                            onChange={setNewChatText}
+                            onSend={handleNewChat}
                             placeholder={`Ask anything about ${project.title}`}
-                            className="flex-1 bg-transparent text-[15px] font-medium text-slate-800 dark:text-dark-100 placeholder-slate-400 dark:placeholder-dark-500 outline-none"
-                        />
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                            <button className="p-2 rounded-full text-slate-400 dark:text-dark-500 hover:text-slate-700 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors">
-                                <Mic size={18} />
-                            </button>
+                        >
                             <button
-                                onClick={handleNewChat}
-                                disabled={!newChatText.trim()}
-                                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
-                                    newChatText.trim()
-                                        ? 'bg-slate-900 dark:bg-white text-white dark:text-dark-900 hover:scale-105 shadow-sm hover:shadow-md'
-                                        : 'bg-slate-100 dark:bg-dark-800 text-slate-400 dark:text-dark-600 cursor-not-allowed'
-                                }`}
+                                type="button"
+                                className="cortex-prompt__tool"
+                                aria-label="Add project file"
+                                onClick={() => fileInputRef.current?.click()}
                             >
-                                <ArrowUp size={16} strokeWidth={2.5} />
+                                <Plus size={16} />
                             </button>
-                        </div>
+                            <input ref={fileInputRef} type="file" accept=".pdf,.txt,.md,.docx" className="hidden" onChange={handleAddFile} />
+                        </PromptBar>
                     </div>
 
                     {/* ── Tabs ──────────────────────────────────────────── */}
@@ -334,7 +320,6 @@ export default function ProjectView({ project, onNewChat, onToast, onDeleteProje
                                     </button>
                                 </div>
                             )}
-                            <input ref={fileInputRef} type="file" accept=".pdf,.txt,.md,.docx" className="hidden" onChange={handleAddFile} />
                         </div>
                     )}
 

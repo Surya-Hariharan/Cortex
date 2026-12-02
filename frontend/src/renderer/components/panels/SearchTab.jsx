@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { ArrowUpRight, Plus, Zap, X, Check, Paperclip, FolderPlus, Cloud, GraduationCap, ChevronRight, ArrowLeft } from 'lucide-react';
+import { Plus, Zap, X, Check, Paperclip, FolderPlus, Cloud, GraduationCap, ChevronDown } from 'lucide-react';
+import PromptBar from '../shared/PromptBar';
 import ResultCard from '../shared/ResultCard';
 import { search as searchApi, chat as chatApi, documents as docsApi, getUserId } from '../../services/api.js';
 import { useCore } from '../../context/CoreContext.jsx';
@@ -32,13 +33,13 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
     const [isSearching, setIsSearching] = useState(false);
     const [searchStage, setSearchStage] = useState(-1);
     const [selectedModel, setSelectedModel] = useState(null);
-    const [showModelDropdown, setShowModelDropdown] = useState(false);
-    const [dropdownView, setDropdownView] = useState('main'); // 'main' or 'models'
+    const [menu, setMenu] = useState(null);
     const [attachedFile, setAttachedFile] = useState(null); // { name, status: 'uploading'|'ready'|'error' }
 
     const inputRef = useRef(null);
     const messagesEndRef = useRef(null);
     const streamAbortRef = useRef(null);
+    const pendingSearchRef = useRef(null);
     const stageTimerRef = useRef(null);
     const firstSearchReportedRef = useRef(!!savedState?.query);
     const dropdownRef = useRef(null);
@@ -57,13 +58,16 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
     // Close dropdown on outside click
     useEffect(() => {
         const handle = (e) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-                setShowModelDropdown(false);
-                setTimeout(() => setDropdownView('main'), 200); // Reset view after animation
-            }
+            if (!dropdownRef.current?.contains(e.target)) setMenu(null);
         };
         window.addEventListener('mousedown', handle);
         return () => window.removeEventListener('mousedown', handle);
+    }, []);
+
+    useEffect(() => () => {
+        pendingSearchRef.current = null;
+        clearInterval(stageTimerRef.current);
+        streamAbortRef.current?.abort();
     }, []);
 
     // Restore saved state as chat messages
@@ -84,14 +88,16 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Core submit logic — accepts the query string directly
+    // Core submit logic - accepts the query string directly
     const submitQuery = useCallback(async (userQuery) => {
-        if (!userQuery.trim() || isSearching) return;
+        if (!userQuery.trim() || pendingSearchRef.current) return;
 
         if (streamAbortRef.current) { streamAbortRef.current.abort(); streamAbortRef.current = null; }
         if (stageTimerRef.current) clearInterval(stageTimerRef.current);
 
         const aiMsgId = `ai-${Date.now()}`;
+        const pendingSearch = { messageId: aiMsgId };
+        pendingSearchRef.current = pendingSearch;
         setMessages(prev => [
             ...prev,
             { id: `user-${Date.now()}`, role: 'user', content: userQuery },
@@ -116,6 +122,7 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                 searchApi.query(userQuery),
                 new Promise(r => setTimeout(r, 640)),
             ]);
+            if (pendingSearchRef.current !== pendingSearch) return;
             clearInterval(stageTimerRef.current);
             setSearchStage(-1);
 
@@ -157,23 +164,32 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                 ));
             }
         } catch (error) {
-            clearInterval(stageTimerRef.current);
+            if (pendingSearchRef.current !== pendingSearch) return;
             onToast?.('Search failed: ' + error.message, 'error');
             setMessages(prev => prev.map(m =>
                 m.id === aiMsgId ? { ...m, isStreaming: false, content: 'Search failed. Please try again.' } : m
             ));
         } finally {
-            setIsSearching(false);
-            setSearchStage(-1);
+            if (pendingSearchRef.current === pendingSearch) {
+                pendingSearchRef.current = null;
+                clearInterval(stageTimerRef.current);
+                setIsSearching(false);
+                setSearchStage(-1);
+            }
         }
-    }, [isSearching, onFirstSearch, onSearchComplete, onToast]);
+    }, [onFirstSearch, onSearchComplete, onToast]);
 
-    const handleSearch = (e) => {
-        e.preventDefault();
-        const q = query.trim();
-        if (!q) return;
-        setQuery('');
-        submitQuery(q);
+    const stopSearch = () => {
+        const pendingSearch = pendingSearchRef.current;
+        if (!pendingSearch) return;
+        pendingSearchRef.current = null;
+        clearInterval(stageTimerRef.current);
+        setIsSearching(false);
+        setSearchStage(-1);
+        setMessages(prev => prev.map(message => message.id === pendingSearch.messageId
+            ? { ...message, content: 'Search stopped.', isStreaming: false }
+            : message));
+        inputRef.current?.focus();
     };
 
     const handleSuggestion = (q) => {
@@ -197,25 +213,124 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
         }
     }, [onToast]);
 
+    const promptBox = (
+
+                    <PromptBar
+                        value={query}
+                        onChange={setQuery}
+                        onSend={handleSuggestion}
+                        placeholder="Ask anything about your study materials…"
+                        inputRef={inputRef}
+                        busy={isSearching}
+                        onStop={stopSearch}
+                        attachments={attachedFile && (
+                            <div className="flex min-w-0">
+                                <div className={`inline-flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1 text-xs font-medium
+                                    ${attachedFile.status === 'uploading' ? 'border-amber-200 text-amber-700 dark:border-amber-700/50 dark:text-amber-300' :
+                                      attachedFile.status === 'error' ? 'border-red-200 text-red-700 dark:border-red-700/50 dark:text-red-300' :
+                                      'border-emerald-200 text-emerald-700 dark:border-emerald-700/50 dark:text-emerald-300'}`}>
+                                    {attachedFile.status === 'uploading'
+                                        ? <span role="status" aria-label="Uploading file" className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-amber-300 border-t-amber-600" />
+                                        : <Paperclip size={12} className="shrink-0" />}
+                                    <span className="truncate">{attachedFile.name}</span>
+                                    {attachedFile.status !== 'uploading' && (
+                                        <button type="button" aria-label="Remove attachment" onClick={() => setAttachedFile(null)}>
+                                            <X size={12} />
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    >
+                        <div
+                            ref={dropdownRef}
+                            className="cortex-prompt__tools"
+                            onKeyDown={event => {
+                                if (event.key === 'Escape' && menu) {
+                                    setMenu(null);
+                                    inputRef.current?.focus();
+                                }
+                            }}
+                        >
+                            <button
+                                type="button"
+                                className="cortex-prompt__tool"
+                                aria-label="Add files and sources"
+                                aria-expanded={menu === 'sources'}
+                                onClick={() => setMenu(current => current === 'sources' ? null : 'sources')}
+                            >
+                                <Plus size={16} />
+                            </button>
+                            <button
+                                type="button"
+                                className="cortex-prompt__tool"
+                                aria-label="Choose model"
+                                aria-expanded={menu === 'models'}
+                                onClick={() => setMenu(current => current === 'models' ? null : 'models')}
+                            >
+                                <Zap size={13} />
+                                <span className="truncate">{models.find(model => model.id === selectedModel)?.label ?? selectedModel ?? 'Model'}</span>
+                                <ChevronDown size={12} />
+                            </button>
+                            {menu === 'sources' && (
+                                <div className="cortex-prompt__menu" role="group" aria-label="Sources">
+                                    {[
+                                        { label: 'Upload File', icon: Paperclip, action: () => fileInputRef.current?.click() },
+                                        { label: 'Upload Folder', icon: FolderPlus, action: () => onToast?.('Folder upload coming soon', 'info') },
+                                        { label: 'Connect Drive', icon: Cloud, action: () => onToast?.('Google Drive integration coming soon', 'info') },
+                                        { label: 'Connect Hub', icon: GraduationCap, action: () => onToast?.('Campus Hub integration coming soon', 'info') },
+                                    ].map(({ label, icon: Icon, action }) => (
+                                        <button key={label} type="button" className="cortex-prompt__option" onClick={() => { setMenu(null); action(); }}>
+                                            <Icon size={15} className="shrink-0" />
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            {menu === 'models' && (
+                                <div className="cortex-prompt__menu" role="group" aria-label="Models">
+                                    {[{ id: null, label: 'Default' }, ...models].map(model => (
+                                        <button
+                                            key={model.id ?? 'default'}
+                                            type="button"
+                                            className="cortex-prompt__option"
+                                            aria-pressed={selectedModel === model.id}
+                                            onClick={() => { setSelectedModel(model.id); setMenu(null); inputRef.current?.focus(); }}
+                                        >
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block font-semibold">{model.label}</span>
+                                                {model.description && <span className="block opacity-70">{model.description}</span>}
+                                            </span>
+                                            {selectedModel === model.id && <Check size={13} className="shrink-0" />}
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                            <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md" className="hidden" onChange={handleFileSelect} />
+                        </div>
+                    </PromptBar>
+    );
+
     // ── Render ────────────────────────────────────────────────────────────────
     return (
         <div className="h-full w-full bg-white dark:bg-dark-950 flex flex-col overflow-hidden">
+            {messages.length === 0 ? (
+                /* ── ChatGPT-style centered idle screen ────────────────────── */
+                <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col items-center justify-center px-6 pb-10">
+                    <div className="w-full max-w-[720px] flex flex-col items-center animate-fade-in">
+                        <h1 className="text-3xl font-bold mb-2.5 text-center text-dark-800 dark:text-dark-50 tracking-tight leading-tight">
+                            Search your{' '}
+                            <span className="text-synapse-600 dark:text-synapse-400">knowledge</span>
+                        </h1>
+                        <p className="text-dark-500 dark:text-dark-400 text-sm font-medium text-center mb-7 max-w-lg leading-relaxed">
+                            Ask anything - Cortex searches your entire library using on-device semantic understanding.
+                        </p>
 
-            {/* ── Message area (scrollable) ─────────────────────────────────── */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar">
-                {messages.length === 0 ? (
-                    /* Idle hero */
-                    <div className="h-full flex flex-col items-center justify-center px-6 pb-8">
-                        <div className="text-center mb-10 animate-fade-in max-w-xl">
-                            <h1 className="text-3xl font-black mb-3 text-dark-800 dark:text-dark-50 tracking-tight leading-tight">
-                                Search your{' '}
-                                <span className="text-synapse-600 dark:text-synapse-500">knowledge</span>
-                            </h1>
-                            <p className="text-dark-500 dark:text-dark-400 text-sm font-medium leading-relaxed">
-                                Ask anything — Cortex searches your entire library using on-device semantic understanding.
-                            </p>
+                        <div className="w-full">
+                            {promptBox}
                         </div>
-                        <div className="flex flex-wrap items-center justify-center gap-2.5 animate-fade-in">
+
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                             {[
                                 { q: 'What is entropy?', icon: '🔥' },
                                 { q: 'BST complexity',  icon: '🌳' },
@@ -224,268 +339,90 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                             ].map(s => (
                                 <button
                                     key={s.q}
+                                    type="button"
                                     onClick={() => handleSuggestion(s.q)}
-                                    className="px-5 py-2.5 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-full text-[13px] font-bold text-slate-600 dark:text-dark-400 hover:border-synapse-400 dark:hover:border-synapse-500 hover:text-synapse-600 transition-all flex items-center gap-2 shadow-sm"
+                                    className="px-4 py-2 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-full text-xs font-semibold text-slate-600 dark:text-dark-300 hover:border-synapse-400 dark:hover:border-synapse-500 hover:text-synapse-600 dark:hover:text-synapse-300 transition-all flex items-center gap-2 shadow-sm"
                                 >
                                     <span>{s.icon}</span> {s.q}
                                 </button>
                             ))}
                         </div>
                     </div>
-                ) : (
-                    /* Chat messages */
-                    <div className="max-w-[860px] mx-auto px-6 py-8 space-y-6">
-                        {messages.map((msg) => (
-                            <div
-                                key={msg.id}
-                                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in`}
-                            >
-                                {/* Cortex avatar — AI only */}
-                                {msg.role === 'ai' && (
-                                    <div className="w-9 h-9 rounded-2xl bg-synapse-600 flex items-center justify-center text-white shadow-sm flex-shrink-0 mr-3 mt-1">
-                                        <Zap size={18} fill="white" />
-                                    </div>
-                                )}
-
-                                <div className={msg.role === 'user' ? 'max-w-[75%]' : 'flex-1 min-w-0'}>
-                                    {msg.role === 'user' ? (
-                                        /* User bubble — right */
-                                        <div className="bg-synapse-600 text-white px-5 py-3 rounded-3xl rounded-tr-lg text-[15px] font-semibold leading-relaxed shadow-sm">
-                                            {msg.content}
+                </div>
+            ) : (
+                <>
+                    {/* ── Message area (scrollable) ─────────────────────────── */}
+                    <div className="flex-1 overflow-y-auto custom-scrollbar">
+                        <div className="max-w-[760px] mx-auto px-6 py-8 space-y-6">
+                            {messages.map((msg) => (
+                                <div
+                                    key={msg.id}
+                                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-in`}
+                                >
+                                    {msg.role === 'ai' && (
+                                        <div className="w-8 h-8 rounded-full bg-synapse-600 flex items-center justify-center text-white shadow-sm flex-shrink-0 mr-3.5 mt-0.5">
+                                            <Zap size={15} fill="white" />
                                         </div>
-                                    ) : (
-                                        /* AI bubble — left */
-                                        <div className="space-y-4">
-                                            <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-3xl rounded-tl-lg px-6 py-5 shadow-sm">
+                                    )}
+
+                                    <div className={msg.role === 'user' ? 'max-w-[75%]' : 'flex-1 min-w-0'}>
+                                        {msg.role === 'user' ? (
+                                            <div className="bg-slate-100 dark:bg-dark-800 text-slate-900 dark:text-dark-50 px-5 py-3 rounded-3xl text-[15px] font-medium leading-relaxed">
+                                                {msg.content}
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-4 pt-0.5">
                                                 {msg.isStreaming && !msg.content ? (
-                                                    <div className="flex items-center gap-2.5 text-synapse-600 dark:text-synapse-400 text-sm font-bold">
+                                                    <div className="flex items-center gap-2.5 text-synapse-600 dark:text-synapse-400 text-sm font-semibold py-1">
                                                         <div className="w-4 h-4 border-2 border-synapse-300 border-t-synapse-600 rounded-full animate-spin flex-shrink-0" />
                                                         <span>{SEARCH_STAGES[Math.min(Math.max(searchStage, 0), SEARCH_STAGES.length - 1)]}</span>
                                                     </div>
                                                 ) : (
-                                                    <p className="text-[15px] font-medium leading-relaxed text-slate-700 dark:text-dark-100 whitespace-pre-wrap">
+                                                    <p className="text-[15px] font-normal leading-7 text-slate-800 dark:text-dark-100 whitespace-pre-wrap">
                                                         {msg.content}
                                                         {msg.isStreaming && (
                                                             <span className="inline-block w-2 h-[1.1em] bg-synapse-500 animate-pulse ml-1 align-middle rounded-sm" />
                                                         )}
                                                     </p>
                                                 )}
-                                            </div>
 
-                                            {/* Source cards */}
-                                            {msg.results && msg.results.length > 0 && !msg.isStreaming && (
-                                                <div className="space-y-3 pl-1">
-                                                    <div className="flex items-center gap-3">
-                                                        <span className="text-[10px] font-black uppercase text-slate-400 dark:text-dark-500 tracking-[0.3em] flex-shrink-0">Sources</span>
-                                                        <div className="h-px flex-1 bg-slate-100 dark:bg-dark-800" />
+                                                {/* Source cards */}
+                                                {msg.results && msg.results.length > 0 && !msg.isStreaming && (
+                                                    <div className="space-y-3 pt-2">
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-dark-500 tracking-[0.25em] flex-shrink-0">Sources</span>
+                                                            <div className="h-px flex-1 bg-slate-100 dark:bg-dark-800" />
+                                                        </div>
+                                                        {msg.results.map((result, idx) => (
+                                                            <ResultCard
+                                                                key={result.docId + '-' + result.rank}
+                                                                result={result}
+                                                                index={idx}
+                                                                onToast={onToast}
+                                                            />
+                                                        ))}
                                                     </div>
-                                                    {msg.results.map((result, idx) => (
-                                                        <ResultCard
-                                                            key={result.docId + '-' + result.rank}
-                                                            result={result}
-                                                            index={idx}
-                                                            onToast={onToast}
-                                                        />
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        ))}
-                        <div ref={messagesEndRef} />
-                    </div>
-                )}
-            </div>
-
-            {/* ── Input — pinned to bottom ──────────────────────────────────── */}
-            <div className="flex-shrink-0 px-6 pb-5 pt-3 bg-white dark:bg-dark-950 border-t border-slate-100 dark:border-dark-800/60">
-                <div className="max-w-[640px] mx-auto space-y-2">
-
-                    {/* Active model badge + attached file badge */}
-                    {(selectedModel || attachedFile) && (
-                        <div className="flex items-center gap-2 flex-wrap animate-fade-in">
-                            {selectedModel && (
-                                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700/50 rounded-xl text-blue-700 dark:text-blue-300 text-[12px] font-bold shadow-sm">
-                                    <Zap size={11} className="text-blue-500" />
-                                    <span>{models.find(m => m.id === selectedModel)?.label ?? selectedModel}</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedModel(null)}
-                                        className="ml-0.5 hover:text-blue-900 dark:hover:text-blue-100 transition-colors"
-                                    >
-                                        <X size={11} />
-                                    </button>
-                                </div>
-                            )}
-                            {attachedFile && (
-                                <div className={`inline-flex items-center gap-2 px-3 py-1.5 border rounded-xl text-[12px] font-bold shadow-sm
-                                    ${attachedFile.status === 'uploading' ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/50 text-amber-700 dark:text-amber-300' :
-                                      attachedFile.status === 'error'    ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700/50 text-red-700 dark:text-red-300' :
-                                                                           'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700/50 text-emerald-700 dark:text-emerald-300'}`}
-                                >
-                                    {attachedFile.status === 'uploading'
-                                        ? <div className="w-3 h-3 border-2 border-amber-300 border-t-amber-600 rounded-full animate-spin flex-shrink-0" />
-                                        : <Paperclip size={11} />
-                                    }
-                                    <span className="max-w-[140px] truncate">{attachedFile.name}</span>
-                                    {attachedFile.status !== 'uploading' && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setAttachedFile(null)}
-                                            className="ml-0.5 opacity-70 hover:opacity-100 transition-opacity"
-                                        >
-                                            <X size={11} />
-                                        </button>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Input form */}
-                    <form onSubmit={handleSearch} className="relative group">
-                        <div className={`bg-white dark:bg-dark-900 shadow-[0_8px_24px_rgba(0,0,0,0.05)] dark:shadow-[0_8px_24px_rgba(0,0,0,0.24)] flex items-center gap-2.5 pl-2 pr-2 py-1.5 rounded-full transition-all duration-300 border ${isSearching ? 'border-synapse-400 dark:border-synapse-500/50' : 'border-slate-200 dark:border-dark-800 group-hover:border-synapse-300 dark:group-hover:border-dark-700'}`}>
-
-                            {/* Plus → upload + model dropdown */}
-                            <div className="relative flex-shrink-0" ref={dropdownRef}>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowModelDropdown(prev => {
-                                            if (!prev) setDropdownView('main');
-                                            return !prev;
-                                        });
-                                    }}
-                                    className={`rounded-full w-8 h-8 flex items-center justify-center transition-colors ${showModelDropdown ? 'bg-synapse-100 dark:bg-synapse-900/30 text-synapse-600' : 'bg-slate-50 dark:bg-dark-800 text-slate-400 hover:bg-slate-100 dark:hover:bg-dark-700 hover:text-slate-600 dark:hover:text-dark-200'}`}
-                                    title="Attach file or select model"
-                                >
-                                    <Plus size={16} className={`transition-transform duration-300 ${showModelDropdown ? 'rotate-45' : 'rotate-0'}`} />
-                                </button>
-
-                                {showModelDropdown && (
-                                    <div className="absolute bottom-[44px] left-0 z-50 w-48 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-xl shadow-xl overflow-hidden animate-scale-in">
-                                        
-                                        {dropdownView === 'main' ? (
-                                            <div className="p-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setShowModelDropdown(false); fileInputRef.current?.click(); }}
-                                                    className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-dark-800 transition-colors"
-                                                >
-                                                    <Paperclip size={14} className="text-slate-500 dark:text-dark-400 flex-shrink-0" />
-                                                    <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-dark-200">Upload File</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setShowModelDropdown(false); onToast?.('Folder upload coming soon', 'info'); }}
-                                                    className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-dark-800 transition-colors"
-                                                >
-                                                    <FolderPlus size={14} className="text-slate-500 dark:text-dark-400 flex-shrink-0" />
-                                                    <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-dark-200">Upload Folder</span>
-                                                </button>
-                                                
-                                                <div className="h-px bg-slate-100 dark:bg-dark-800 my-1 mx-2" />
-                                                
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setShowModelDropdown(false); onToast?.('Google Drive integration coming soon', 'info'); }}
-                                                    className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-dark-800 transition-colors"
-                                                >
-                                                    <Cloud size={14} className="text-blue-500 flex-shrink-0" />
-                                                    <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-dark-200">Connect Drive</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setShowModelDropdown(false); onToast?.('Campus Hub integration coming soon', 'info'); }}
-                                                    className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-dark-800 transition-colors"
-                                                >
-                                                    <GraduationCap size={14} className="text-emerald-500 flex-shrink-0" />
-                                                    <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-dark-200">Connect Hub</span>
-                                                </button>
-                                                
-                                                <div className="h-px bg-slate-100 dark:bg-dark-800 my-1 mx-2" />
-                                                
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDropdownView('models')}
-                                                    className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-dark-800 transition-colors group"
-                                                >
-                                                    <Zap size={14} className="text-synapse-500 flex-shrink-0" />
-                                                    <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-dark-200">Select Model</span>
-                                                    <ChevronRight size={14} className="text-slate-400 group-hover:text-slate-600 dark:group-hover:text-dark-200 transition-colors" />
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <div className="flex flex-col max-h-[240px]">
-                                                <div className="flex items-center gap-2 px-2 py-2 border-b border-slate-100 dark:border-dark-800 bg-white dark:bg-dark-900 sticky top-0 z-10">
-                                                    <button 
-                                                        onClick={() => setDropdownView('main')}
-                                                        className="p-1 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-md transition-colors text-slate-500"
-                                                    >
-                                                        <ArrowLeft size={12} />
-                                                    </button>
-                                                    <span className="text-[10px] font-bold text-slate-500 dark:text-dark-400 uppercase tracking-wider">Models</span>
-                                                </div>
-                                                <div className="overflow-y-auto custom-scrollbar p-1">
-                                                    {models.map(model => (
-                                                        <button
-                                                            key={model.id}
-                                                            type="button"
-                                                            onClick={() => { setSelectedModel(model.id); setShowModelDropdown(false); setTimeout(() => setDropdownView('main'), 200); }}
-                                                            className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-lg text-left transition-colors ${selectedModel === model.id ? 'bg-blue-50/50 dark:bg-blue-900/10' : 'hover:bg-slate-50 dark:hover:bg-dark-800'}`}
-                                                        >
-                                                            <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${selectedModel === model.id ? 'bg-blue-500' : 'bg-slate-300 dark:bg-dark-700'}`} />
-                                                            <div className="flex-1 min-w-0">
-                                                                <p className={`text-xs font-semibold truncate ${selectedModel === model.id ? 'text-blue-700 dark:text-blue-400' : 'text-slate-700 dark:text-dark-200'}`}>
-                                                                    {model.label}
-                                                                </p>
-                                                            </div>
-                                                            {selectedModel === model.id && <Check size={12} className="text-blue-500 flex-shrink-0" />}
-                                                        </button>
-                                                    ))}
-                                                </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>
-                                )}
-
-                                {/* Hidden file input */}
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept=".pdf,.doc,.docx,.txt,.md"
-                                    className="hidden"
-                                    onChange={handleFileSelect}
-                                />
-                            </div>
-
-                            <input
-                                ref={inputRef}
-                                type="text"
-                                value={query}
-                                onChange={e => setQuery(e.target.value)}
-                                placeholder="Ask anything about your study materials…"
-                                className="flex-1 bg-transparent text-slate-800 dark:text-dark-50 placeholder-slate-400 dark:placeholder-dark-500 text-sm font-semibold outline-none px-1.5"
-                                disabled={isSearching}
-                            />
-
-                            <button
-                                type="submit"
-                                disabled={!query.trim() || isSearching}
-                                className={`w-8 h-8 flex flex-shrink-0 items-center justify-center rounded-full transition-all duration-200 ${query.trim() && !isSearching ? 'bg-synapse-600 hover:bg-synapse-700 text-white shadow-md shadow-synapse-200/40' : 'bg-slate-100 dark:bg-dark-800 text-slate-400 dark:text-dark-600 cursor-not-allowed'}`}
-                            >
-                                {isSearching ? (
-                                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                ) : (
-                                    <ArrowUpRight size={16} />
-                                )}
-                            </button>
+                                </div>
+                            ))}
+                            <div ref={messagesEndRef} />
                         </div>
-                    </form>
-                </div>
-            </div>
+                    </div>
+
+                    {/* ── Input - docked seamlessly at bottom without divider line ── */}
+                    <div className="flex-shrink-0 px-6 pb-4 pt-2 bg-white dark:bg-dark-950">
+                        <div className="max-w-[720px] mx-auto">
+                            {promptBox}
+                            <p className="text-[11px] text-center text-slate-400 dark:text-dark-500 mt-2">
+                                Cortex can make mistakes. Verify important information against your sources.
+                            </p>
+                        </div>
+                    </div>
+                </>
+            )}
         </div>
     );
 }

@@ -13,48 +13,61 @@ import { meshController } from '../../services/mesh/meshController.js';
    Reusable primitives
 ───────────────────────────────────────────────────────────── */
 
-const Divider = () => <div className="h-px bg-slate-100 dark:bg-dark-800" />;
+const Divider = () => <div className="h-px bg-slate-200/70 dark:bg-dark-800" />;
 
-const Row = ({ label, desc, children }) => (
+const PanelHeader = ({ title, desc }) => (
+    <div className="pb-4 mb-1 border-b border-slate-200/70 dark:border-dark-800">
+        <h3 className="text-base font-semibold tracking-tight text-slate-900 dark:text-dark-50">{title}</h3>
+        {desc && <p className="text-xs text-slate-500 dark:text-dark-400 mt-1 leading-relaxed">{desc}</p>}
+    </div>
+);
+
+const Row = ({ label, desc, labelClassName = '', last = false, children }) => (
     <>
-        <div className="flex items-start justify-between gap-6 py-3">
+        <div className="flex items-center justify-between gap-6 py-3.5 min-h-[52px]">
             <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-800 dark:text-dark-100">{label}</p>
-                {desc && <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5 leading-relaxed">{desc}</p>}
+                <p className={`text-[13px] font-medium ${labelClassName || 'text-slate-800 dark:text-dark-100'}`}>{label}</p>
+                {desc && <p className="text-xs text-slate-500 dark:text-dark-400 mt-0.5 leading-relaxed">{desc}</p>}
             </div>
             <div className="flex-shrink-0 flex items-center">{children}</div>
         </div>
-        <Divider />
+        {!last && <Divider />}
     </>
 );
 
-const Toggle = ({ value, onChange, disabled }) => (
+const Toggle = ({ value, onChange, disabled, label }) => (
     <button
+        type="button"
+        aria-label={label}
         onClick={disabled ? undefined : () => onChange(!value)}
         disabled={disabled}
-        className={`w-11 h-6 rounded-full relative flex-shrink-0 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-synapse-500/50
-            ${value ? 'bg-synapse-500' : 'bg-slate-200 dark:bg-dark-700'}
+        className={`w-10 h-6 rounded-full relative flex-shrink-0 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-synapse-500/50
+            ${value ? 'bg-synapse-600' : 'bg-slate-200 dark:bg-dark-700'}
             ${disabled ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}
         role="switch"
         aria-checked={value}
     >
-        <div className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow-sm transition-all duration-200 ${value ? 'right-1' : 'left-1'}`} />
+        <span
+            className={`block w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200 translate-y-0 ${
+                value ? 'translate-x-5' : 'translate-x-1'
+            }`}
+        />
     </button>
 );
 
-const Btn = ({ children, onClick, variant = 'default', className = '' }) => {
-    const base = 'px-4 py-1.5 text-xs font-semibold rounded-full transition-all focus:outline-none focus-visible:ring-2';
+const Btn = ({ children, onClick, variant = 'default', className = '', disabled = false }) => {
+    const base = 'h-8 px-3.5 text-xs font-semibold rounded-full inline-flex items-center justify-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 disabled:opacity-50 disabled:pointer-events-none';
     const variants = {
-        default: 'border border-slate-300 dark:border-dark-600 text-slate-700 dark:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 focus-visible:ring-synapse-400/40',
-        danger: 'border border-red-300 dark:border-red-800/50 text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 focus-visible:ring-red-400/40',
-        primary: 'bg-synapse-600 hover:bg-synapse-700 text-white border border-synapse-500 shadow-sm focus-visible:ring-synapse-400/40',
+        default: 'border border-slate-200 dark:border-dark-700 bg-white dark:bg-dark-900 text-slate-700 dark:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 focus-visible:ring-synapse-400/40',
+        danger: 'border border-red-200 dark:border-red-900/60 bg-transparent text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 focus-visible:ring-red-400/40',
+        primary: 'bg-synapse-600 hover:bg-synapse-700 text-white border border-synapse-600 shadow-sm focus-visible:ring-synapse-400/40',
     };
     return (
-        <button onClick={onClick} className={`${base} ${variants[variant]} ${className}`}>{children}</button>
+        <button type="button" disabled={disabled} onClick={onClick} className={`${base} ${variants[variant]} ${className}`}>{children}</button>
     );
 };
 
-/* Dropdown primitive (custom styled) */
+/* Dropdown primitive (ChatGPT-style) */
 const Dropdown = ({ value, onChange, options }) => {
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
@@ -70,26 +83,28 @@ const Dropdown = ({ value, onChange, options }) => {
     return (
         <div className="relative" ref={ref}>
             <button
+                type="button"
                 onClick={() => setOpen(o => !o)}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-dark-200 bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 rounded-xl border border-slate-200 dark:border-dark-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-synapse-500/40 min-w-[130px] justify-between"
+                className="h-8 flex items-center gap-2 px-3 text-[13px] font-medium text-slate-700 dark:text-dark-200 bg-transparent hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg border border-slate-200/80 dark:border-dark-700/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-synapse-500/40 min-w-[136px] justify-between"
             >
-                <span className="flex items-center gap-1.5">{selected.icon && <span className="opacity-70">{selected.icon}</span>}{selected.label}</span>
-                <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+                <span className="flex items-center gap-1.5 truncate">{selected.icon && <span className="opacity-70">{selected.icon}</span>}{selected.label}</span>
+                <ChevronDown size={13} className={`text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
             </button>
             {open && (
-                <div className="absolute right-0 top-full mt-1.5 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-xl shadow-xl z-50 min-w-[150px] overflow-hidden animate-fade-in py-1">
+                <div className="absolute right-0 top-full mt-1.5 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-xl shadow-xl z-50 min-w-[160px] overflow-hidden animate-fade-in py-1">
                     {options.map(opt => (
                         <button
+                            type="button"
                             key={opt.value}
                             onClick={() => { onChange(opt.value); setOpen(false); }}
-                            className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm transition-colors text-left
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-[13px] transition-colors text-left
                                 ${opt.value === value
-                                    ? 'text-synapse-600 dark:text-synapse-400 bg-synapse-50 dark:bg-synapse-900/20 font-semibold'
+                                    ? 'text-synapse-600 dark:text-synapse-300 bg-synapse-50/80 dark:bg-synapse-900/20 font-semibold'
                                     : 'text-slate-700 dark:text-dark-200 hover:bg-slate-50 dark:hover:bg-dark-800'}`}
                         >
-                            {opt.icon && <span className="opacity-60">{opt.icon}</span>}
-                            <span className="flex-1">{opt.label}</span>
-                            {opt.value === value && <Check size={14} className="text-synapse-500" />}
+                            {opt.icon && <span className="opacity-65">{opt.icon}</span>}
+                            <span className="flex-1 truncate">{opt.label}</span>
+                            {opt.value === value && <Check size={13} className="text-synapse-500 shrink-0" />}
                         </button>
                     ))}
                 </div>
@@ -102,23 +117,24 @@ const Dropdown = ({ value, onChange, options }) => {
 const ConfirmDialog = ({ open, title, message, confirmText = 'Confirm', danger = false, onConfirm, onCancel, children }) => {
     if (!open) return null;
     return (
-        <div className="absolute inset-0 bg-black/50 z-20 flex items-center justify-center rounded-2xl">
-            <div className="bg-white dark:bg-dark-900 rounded-2xl w-[340px] shadow-2xl p-6 border border-slate-200/60 dark:border-dark-700/60 animate-scale-in mx-4">
+        <div className="absolute inset-0 bg-black/50 backdrop-blur-[1px] z-20 flex items-center justify-center rounded-2xl">
+            <div className="bg-white dark:bg-dark-900 rounded-2xl w-[340px] shadow-2xl p-5 border border-slate-200/70 dark:border-dark-700/70 animate-scale-in mx-4">
                 {danger && (
-                    <div className="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-4">
-                        <AlertTriangle size={20} className="text-red-500" />
+                    <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-900/20 flex items-center justify-center mb-3.5">
+                        <AlertTriangle size={18} className="text-red-500" />
                     </div>
                 )}
-                <h3 className="text-base font-bold text-slate-800 dark:text-dark-50 mb-2">{title}</h3>
-                <p className="text-sm text-slate-500 dark:text-dark-400 mb-5 leading-relaxed">{message}</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-dark-50 mb-1.5">{title}</h3>
+                <p className="text-xs text-slate-500 dark:text-dark-400 mb-4 leading-relaxed">{message}</p>
                 {children}
-                <div className="flex gap-3 justify-end">
-                    <button onClick={onCancel} className="px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-xl transition-colors">
+                <div className="flex gap-2 justify-end">
+                    <button type="button" onClick={onCancel} className="h-8 px-3.5 text-xs font-semibold text-slate-600 dark:text-dark-300 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-full transition-colors">
                         Cancel
                     </button>
                     <button
+                        type="button"
                         onClick={onConfirm}
-                        className={`px-5 py-2 text-sm font-bold rounded-xl transition-colors shadow-sm ${danger ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-synapse-600 hover:bg-synapse-700 text-white'}`}
+                        className={`h-8 px-4 text-xs font-semibold rounded-full transition-colors shadow-sm ${danger ? 'bg-red-500 hover:bg-red-600 text-white' : 'bg-synapse-600 hover:bg-synapse-700 text-white'}`}
                     >
                         {confirmText}
                     </button>
@@ -178,11 +194,8 @@ function GeneralPanel({ theme, setTheme, perfProvider, setPerfProvider, onToast 
                 onCancel={() => setShowDeleteConfirm(false)}
             />
 
-            <div className="p-7 space-y-0">
-                <div className="mb-5">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">General</h3>
-                    <Divider />
-                </div>
+            <div className="px-7 py-6">
+                <PanelHeader title="General" />
 
                 <Row label="Theme">
                     <Dropdown value={theme} onChange={setTheme} options={themeOptions} />
@@ -203,13 +216,9 @@ function GeneralPanel({ theme, setTheme, perfProvider, setPerfProvider, onToast 
                     <Btn onClick={() => setShowArchiveConfirm(true)}>Archive all</Btn>
                 </Row>
 
-                <div className="flex items-start justify-between gap-6 py-3">
-                    <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-dark-100">Delete all chats</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Permanently remove all conversations</p>
-                    </div>
+                <Row label="Delete all chats" desc="Permanently remove all conversations" last>
                     <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete all</Btn>
-                </div>
+                </Row>
             </div>
         </>
     );
@@ -233,14 +242,11 @@ function NotificationsPanel() {
     ];
 
     return (
-        <div className="p-7 space-y-0">
-            <div className="mb-5">
-                <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">Notifications</h3>
-                <Divider />
-            </div>
-            {items.map(({ label, desc, value, set }) => (
-                <Row key={label} label={label} desc={desc}>
-                    <Toggle value={value} onChange={set} />
+        <div className="px-7 py-6">
+            <PanelHeader title="Notifications" />
+            {items.map(({ label, desc, value, set }, idx) => (
+                <Row key={label} label={label} desc={desc} last={idx === items.length - 1}>
+                    <Toggle value={value} onChange={set} label={label} />
                 </Row>
             ))}
         </div>
@@ -278,38 +284,36 @@ function PersonalizationPanel({ username, setUsername, userStream, onOpenStreamS
     };
 
     return (
-        <div className="p-7 space-y-0">
-            <div className="mb-5">
-                <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">Personalization</h3>
-                <Divider />
-            </div>
+        <div className="px-7 py-6">
+            <PanelHeader title="Personalization" />
 
             {/* Display name */}
             <Row label="Display name" desc="How you appear across the app">
                 {editingName ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                         <input
                             ref={nameRef}
                             type="text"
                             value={tempName}
                             onChange={e => setTempName(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') { setEditingName(false); setTempName(username); } }}
-                            className="w-36 px-3 py-1.5 text-sm bg-white dark:bg-dark-950 border border-synapse-400 dark:border-synapse-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50 text-right transition-all"
+                            className="w-40 h-8 px-2.5 text-[13px] bg-white dark:bg-dark-950 border border-synapse-400 dark:border-synapse-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50 text-right transition-all"
                         />
-                        <button onClick={saveName} className="p-1.5 bg-synapse-600 text-white rounded-lg hover:bg-synapse-700 transition-colors">
+                        <button type="button" aria-label="Save name" onClick={saveName} className="h-8 w-8 inline-flex items-center justify-center bg-synapse-600 text-white rounded-lg hover:bg-synapse-700 transition-colors">
                             <Check size={14} />
                         </button>
-                        <button onClick={() => { setEditingName(false); setTempName(username); }} className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-colors">
+                        <button type="button" aria-label="Cancel" onClick={() => { setEditingName(false); setTempName(username); }} className="h-8 w-8 inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-colors">
                             <X size={14} />
                         </button>
                     </div>
                 ) : (
                     <button
+                        type="button"
                         onClick={() => setEditingName(true)}
-                        className="flex items-center gap-2 text-sm text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100 group px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors"
+                        className="h-8 flex items-center gap-2 text-[13px] text-slate-600 dark:text-dark-300 hover:text-slate-900 dark:hover:text-dark-100 group px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors"
                     >
                         {username}
-                        <Pencil size={13} className="opacity-0 group-hover:opacity-60 transition-opacity" />
+                        <Pencil size={12} className="opacity-0 group-hover:opacity-70 transition-opacity" />
                     </button>
                 )}
             </Row>
@@ -317,32 +321,29 @@ function PersonalizationPanel({ username, setUsername, userStream, onOpenStreamS
             {/* Academic stream */}
             <Row label="Academic stream" desc="Personalises content and recommendations">
                 <button
+                    type="button"
                     onClick={onOpenStreamSelector}
-                    className="flex items-center gap-2 text-sm text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100 px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors font-medium"
+                    className="h-8 flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-dark-300 hover:text-slate-900 dark:hover:text-dark-100 px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors font-medium"
                 >
                     <span className="capitalize">{userStream ? userStream.replace('-', ' ') : 'Not set'}</span>
-                    <ChevronRight size={14} />
+                    <ChevronRight size={14} className="text-slate-400" />
                 </button>
             </Row>
 
             {/* Memory */}
             <Row label="Memory" desc="Cortex remembers details from your sessions for smarter, personalised responses">
-                <Toggle value={memory} onChange={setMemory} />
+                <Toggle value={memory} onChange={setMemory} label="Memory" />
             </Row>
 
             {/* Compact mode */}
             <Row label="Compact mode" desc="Reduces spacing and padding across the interface">
-                <Toggle value={compactMode} onChange={setCompactMode} />
+                <Toggle value={compactMode} onChange={setCompactMode} label="Compact mode" />
             </Row>
 
             {/* Syntax highlighting */}
-            <div className="flex items-start justify-between gap-6 py-3">
-                <div>
-                    <p className="text-sm font-medium text-slate-800 dark:text-dark-100">Code syntax highlighting</p>
-                    <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Colourises code blocks in AI responses</p>
-                </div>
-                <Toggle value={codeHighlight} onChange={setCodeHighlight} />
-            </div>
+            <Row label="Code syntax highlighting" desc="Colourises code blocks in AI responses" last>
+                <Toggle value={codeHighlight} onChange={setCodeHighlight} label="Code syntax highlighting" />
+            </Row>
         </div>
     );
 }
@@ -394,31 +395,28 @@ function DataControlsPanel({ onToast }) {
                 onCancel={() => setShowDeleteConfirm(false)}
             />
 
-            <div className="p-7 space-y-0">
-                <div className="mb-5">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">Data controls</h3>
-                    <Divider />
-                </div>
+            <div className="px-7 py-6">
+                <PanelHeader title="Data controls" />
 
                 <Row
                     label="Improve Cortex for everyone"
                     desc="Allow your interactions to help train and improve Cortex's AI models. You can opt out at any time."
                 >
-                    <Toggle value={improveModel} onChange={setImproveModel} />
+                    <Toggle value={improveModel} onChange={setImproveModel} label="Improve Cortex for everyone" />
                 </Row>
 
                 <Row
                     label="Share chats for improvement"
                     desc="Allow anonymised chat transcripts to be reviewed for model quality"
                 >
-                    <Toggle value={chat2Improve} onChange={setChat2Improve} />
+                    <Toggle value={chat2Improve} onChange={setChat2Improve} label="Share chats for improvement" />
                 </Row>
 
                 <Row
                     label="Campus mesh network"
                     desc="Enable campus knowledge sharing with nearby Cortex peers"
                 >
-                    <Toggle value={meshEnabled} onChange={handleMeshToggle} />
+                    <Toggle value={meshEnabled} onChange={handleMeshToggle} label="Campus mesh network" />
                 </Row>
 
                 <Row label="Shared links" desc="View and revoke any shared links you've created">
@@ -437,13 +435,9 @@ function DataControlsPanel({ onToast }) {
                     <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete all</Btn>
                 </Row>
 
-                <div className="flex items-start justify-between gap-6 py-3">
-                    <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-dark-100">Export data</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Download a copy of your notes, chats, and settings</p>
-                    </div>
-                    <Btn onClick={handleExport}><span className="flex items-center gap-1.5"><Download size={12} />Export</span></Btn>
-                </div>
+                <Row label="Export data" desc="Download a copy of your notes, chats, and settings" last>
+                    <Btn onClick={handleExport}><Download size={12} />Export</Btn>
+                </Row>
             </div>
         </>
     );
@@ -459,24 +453,38 @@ function SecurityPanel({ onToast, onLogout }) {
     const [showNew, setShowNew] = useState(false);
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-    const savePassword = () => {
+    const savePassword = async () => {
         if (!currentPw) { onToast('Enter your current password', 'error'); return; }
-        if (newPw.length < 8) { onToast('Password must be at least 8 characters', 'error'); return; }
+        if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/.test(newPw)) {
+            onToast('Use 8+ characters with uppercase, lowercase, and a number', 'error');
+            return;
+        }
         if (newPw !== confirmPw) { onToast('Passwords do not match', 'error'); return; }
 
         try {
-            const raw = localStorage.getItem('cortex-auth-profile');
-            if (raw) {
-                const profile = JSON.parse(raw);
-                if (profile.password !== currentPw) {
-                    onToast('Incorrect current password', 'error');
+            if (typeof window.electronAPI?.authChangePassword === 'function') {
+                const res = await window.electronAPI.authChangePassword({
+                    current_password: currentPw,
+                    new_password: newPw,
+                });
+                if (res?.status !== 200) {
+                    onToast(res?.data?.detail || 'Incorrect current password', 'error');
                     return;
                 }
-                profile.password = newPw;
-                localStorage.setItem('cortex-auth-profile', JSON.stringify(profile));
-                window.electronAPI?.saveSession?.(profile);
+            } else {
+                const raw = localStorage.getItem('cortex-auth-profile');
+                if (raw) {
+                    const profile = JSON.parse(raw);
+                    if ('password' in profile) {
+                        delete profile.password;
+                        localStorage.setItem('cortex-auth-profile', JSON.stringify(profile));
+                    }
+                }
             }
-        } catch { }
+        } catch {
+            onToast('Failed to update password', 'error');
+            return;
+        }
 
         onToast('Password updated successfully', 'success');
         setShowPwForm(false); setCurrentPw(''); setNewPw(''); setConfirmPw('');
@@ -498,11 +506,8 @@ function SecurityPanel({ onToast, onLogout }) {
                 onCancel={() => setShowLogoutConfirm(false)}
             />
 
-            <div className="p-7 space-y-0">
-                <div className="mb-5">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">Security</h3>
-                    <Divider />
-                </div>
+            <div className="px-7 py-6">
+                <PanelHeader title="Security" />
 
                 {/* Password */}
                 <Row label="Password" desc="Last changed over 30 days ago">
@@ -510,26 +515,27 @@ function SecurityPanel({ onToast, onLogout }) {
                 </Row>
 
                 {showPwForm && (
-                    <div className="mb-4 p-4 bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-800 rounded-2xl space-y-3 animate-fade-in">
+                    <div className="my-3 p-4 bg-slate-50/80 dark:bg-dark-950/60 border border-slate-200 dark:border-dark-800 rounded-xl space-y-3 animate-fade-in">
                         {[
                             { label: 'Current password', value: currentPw, set: setCurrentPw, show: showCurrent, toggle: setShowCurrent },
                             { label: 'New password', value: newPw, set: setNewPw, show: showNew, toggle: setShowNew },
                             { label: 'Confirm password', value: confirmPw, set: setConfirmPw, show: showNew, toggle: setShowNew },
                         ].map(({ label, value, set, show, toggle }) => (
                             <div key={label}>
-                                <label className="text-xs font-semibold text-slate-500 dark:text-dark-400 mb-1.5 block">{label}</label>
+                                <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-dark-400 mb-1 block">{label}</label>
                                 <div className="relative">
                                     <input
                                         type={show ? 'text' : 'password'}
                                         value={value}
                                         onChange={e => set(e.target.value)}
                                         placeholder="••••••••"
-                                        className="w-full px-3 py-2 text-sm bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-synapse-500/30 focus:border-synapse-400 text-slate-800 dark:text-dark-50 pr-10 transition-all"
+                                        className="w-full h-9 px-3 text-[13px] bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/25 focus:border-synapse-500 text-slate-800 dark:text-dark-50 pr-10 transition-all"
                                     />
                                     <button
                                         type="button"
+                                        aria-label={show ? 'Hide password' : 'Show password'}
                                         onClick={() => toggle(v => !v)}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 transition-colors"
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 transition-colors"
                                     >
                                         {show ? <EyeOff size={14} /> : <Eye size={14} />}
                                     </button>
@@ -537,8 +543,9 @@ function SecurityPanel({ onToast, onLogout }) {
                             </div>
                         ))}
                         <button
+                            type="button"
                             onClick={savePassword}
-                            className="w-full py-2 bg-synapse-600 hover:bg-synapse-700 text-white text-sm font-bold rounded-xl transition-colors mt-1 shadow-sm"
+                            className="w-full h-9 bg-synapse-600 hover:bg-synapse-700 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm"
                         >
                             Update password
                         </button>
@@ -550,13 +557,13 @@ function SecurityPanel({ onToast, onLogout }) {
                     label="Two-factor authentication"
                     desc={twoFA ? 'Your account is protected with 2FA' : 'Add an extra layer of security to your account'}
                 >
-                    <Toggle value={twoFA} onChange={(v) => { setTwoFA(v); onToast(v ? '2FA enabled' : '2FA disabled', 'success'); }} />
+                    <Toggle value={twoFA} onChange={(v) => { setTwoFA(v); onToast(v ? '2FA enabled' : '2FA disabled', 'success'); }} label="Two-factor authentication" />
                 </Row>
 
                 {/* Active sessions */}
                 <Row label="Active sessions" desc="1 active session on this device">
                     <Btn onClick={() => onToast('1 session - this device only', 'success')}>
-                        <span className="flex items-center gap-1.5">View <ChevronRight size={12} /></span>
+                        View <ChevronRight size={12} />
                     </Btn>
                 </Row>
 
@@ -566,13 +573,9 @@ function SecurityPanel({ onToast, onLogout }) {
                 </Row>
 
                 {/* Log out all */}
-                <div className="flex items-start justify-between gap-6 py-3">
-                    <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-dark-100">Log out of all devices</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">End all active sessions everywhere</p>
-                    </div>
+                <Row label="Log out of all devices" desc="End all active sessions everywhere" last>
                     <Btn variant="danger" onClick={() => setShowLogoutConfirm(true)}>Log out all</Btn>
-                </div>
+                </Row>
             </div>
         </>
     );
@@ -583,19 +586,23 @@ function AccountPanel({ username, setUsername, userStream, onToast, onClose, onL
     const initialEmail = (() => {
         try {
             const raw = localStorage.getItem('cortex-auth-profile');
-            if (raw) return JSON.parse(raw).email || 'suryahariharan2006@gmail.com';
+            if (raw) return JSON.parse(raw).email || '';
         } catch { }
-        return 'suryahariharan2006@gmail.com';
+        return '';
     })();
     const [email, setEmail] = useState(initialEmail);
-    const [tempEmail, setTempEmail] = useState(email);
+    const [tempEmail, setTempEmail] = useState(initialEmail);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [deleteInput, setDeleteInput] = useState('');
     const DELETE_PHRASE = 'delete my account';
 
     const saveEmail = () => {
-        if (!tempEmail.includes('@')) { onToast('Enter a valid email address', 'error'); return; }
-        setEmail(tempEmail);
+        const trimmed = tempEmail.trim();
+        if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed)) {
+            onToast('Enter a valid email address', 'error');
+            return;
+        }
+        setEmail(trimmed);
         try {
             const raw = localStorage.getItem('cortex-auth-profile');
             if (raw) {
@@ -633,67 +640,62 @@ function AccountPanel({ username, setUsername, userStream, onToast, onClose, onL
                     value={deleteInput}
                     onChange={e => setDeleteInput(e.target.value)}
                     placeholder={DELETE_PHRASE}
-                    className="w-full mt-1 mb-4 px-3 py-2 text-sm bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400/30 focus:border-red-400 text-slate-800 dark:text-dark-50 transition-all"
+                    className="w-full h-9 mt-1 mb-4 px-3 text-[13px] bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400/30 focus:border-red-400 text-slate-800 dark:text-dark-50 transition-all"
                 />
             </ConfirmDialog>
 
-            <div className="p-7 space-y-0">
-                <div className="mb-5">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">Account</h3>
-                    <Divider />
-                </div>
+            <div className="px-7 py-6">
+                <PanelHeader title="Account" />
 
                 {/* Name */}
                 <Row label="Name">
-                    <span className="text-sm text-slate-500 dark:text-dark-400">{username}</span>
+                    <span className="text-[13px] font-medium text-slate-500 dark:text-dark-400">{username}</span>
                 </Row>
 
                 {/* Email */}
                 <Row label="Email address">
                     {editingEmail ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                             <input
                                 type="email"
                                 value={tempEmail}
                                 onChange={e => setTempEmail(e.target.value)}
                                 onKeyDown={e => { if (e.key === 'Enter') saveEmail(); if (e.key === 'Escape') setEditingEmail(false); }}
-                                className="w-52 px-3 py-1.5 text-sm bg-white dark:bg-dark-950 border border-synapse-400 dark:border-synapse-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50 text-right transition-all"
+                                className="w-52 h-8 px-2.5 text-[13px] bg-white dark:bg-dark-950 border border-synapse-400 dark:border-synapse-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50 text-right transition-all"
                                 autoFocus
                             />
-                            <button onClick={saveEmail} className="p-1.5 bg-synapse-600 text-white rounded-lg hover:bg-synapse-700 transition-colors"><Check size={14} /></button>
-                            <button onClick={() => setEditingEmail(false)} className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-colors"><X size={14} /></button>
+                            <button type="button" aria-label="Save email" onClick={saveEmail} className="h-8 w-8 inline-flex items-center justify-center bg-synapse-600 text-white rounded-lg hover:bg-synapse-700 transition-colors"><Check size={14} /></button>
+                            <button type="button" aria-label="Cancel" onClick={() => setEditingEmail(false)} className="h-8 w-8 inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-colors"><X size={14} /></button>
                         </div>
                     ) : (
                         <button
+                            type="button"
                             onClick={() => setEditingEmail(true)}
-                            className="flex items-center gap-2 text-sm text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100 group px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors"
+                            className="h-8 flex items-center gap-2 text-[13px] text-slate-600 dark:text-dark-300 hover:text-slate-900 dark:hover:text-dark-100 group px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors"
                         >
-                            {email}
-                            <Pencil size={13} className="opacity-0 group-hover:opacity-60 transition-opacity" />
+                            {email || 'Not set'}
+                            <Pencil size={12} className="opacity-0 group-hover:opacity-70 transition-opacity" />
                         </button>
                     )}
                 </Row>
 
                 {/* Plan card */}
-                <div className="py-3">
-                    <div className="rounded-2xl border border-slate-200 dark:border-dark-700 overflow-hidden">
-                        <div className="p-4 bg-gradient-to-r from-synapse-500/10 to-indigo-500/10 dark:from-synapse-900/30 dark:to-indigo-900/30 border-b border-slate-200 dark:border-dark-700 flex items-center justify-between">
+                <div className="py-3.5">
+                    <div className="rounded-xl border border-slate-200 dark:border-dark-800 overflow-hidden">
+                        <div className="px-4 py-3.5 bg-gradient-to-r from-synapse-500/10 to-indigo-500/10 dark:from-synapse-900/30 dark:to-indigo-900/30 border-b border-slate-200 dark:border-dark-800 flex items-center justify-between">
                             <div>
-                                <p className="text-sm font-bold text-slate-800 dark:text-dark-50">Cortex Free</p>
+                                <p className="text-[13px] font-semibold text-slate-900 dark:text-dark-50">Cortex Free</p>
                                 <p className="text-xs text-slate-500 dark:text-dark-400 mt-0.5">Your current plan</p>
                             </div>
-                            <button
-                                onClick={() => onToast('Upgrade coming soon!', 'success')}
-                                className="px-4 py-1.5 bg-synapse-600 hover:bg-synapse-700 text-white text-xs font-bold rounded-full transition-colors shadow-sm"
-                            >
+                            <Btn variant="primary" onClick={() => onToast('Upgrade coming soon!', 'success')}>
                                 Upgrade
-                            </button>
+                            </Btn>
                         </div>
-                        <div className="p-4 bg-white dark:bg-dark-900 space-y-2">
-                            <p className="text-xs font-bold text-slate-700 dark:text-dark-200 mb-2">Your plan includes:</p>
+                        <div className="p-4 bg-white dark:bg-dark-900/50 space-y-2">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-dark-400 mb-2">Your plan includes</p>
                             {['Offline AI document search', 'Up to 50 documents', 'Basic RAG pipeline', 'Peer mesh network access'].map(f => (
                                 <div key={f} className="flex items-center gap-2.5">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-synapse-400 flex-shrink-0" />
+                                    <Check size={13} className="text-synapse-500 flex-shrink-0" />
                                     <span className="text-xs text-slate-600 dark:text-dark-300">{f}</span>
                                 </div>
                             ))}
@@ -708,13 +710,9 @@ function AccountPanel({ username, setUsername, userStream, onToast, onClose, onL
                 </Row>
 
                 {/* Delete account */}
-                <div className="flex items-start justify-between gap-6 py-3">
-                    <div>
-                        <p className="text-sm font-medium text-red-500">Delete account</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Permanently remove your account and all data</p>
-                    </div>
+                <Row label="Delete account" labelClassName="text-red-500" desc="Permanently remove your account and all data" last>
                     <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete</Btn>
-                </div>
+                </Row>
             </div>
         </>
     );
@@ -724,20 +722,25 @@ function SystemPanel() {
     const [subTab, setSubTab] = useState('pipeline'); // pipeline | performance
 
     return (
-        <div className="h-full flex flex-col">
-            <div className="px-7 py-4 border-b border-slate-100 dark:border-dark-800 flex items-center gap-6 overflow-x-auto flex-shrink-0">
-                <button
-                    onClick={() => setSubTab('pipeline')}
-                    className={`text-xs font-black uppercase tracking-widest pb-1 transition-all whitespace-nowrap ${subTab === 'pipeline' ? 'text-synapse-600 border-b-2 border-synapse-600' : 'text-slate-400 hover:text-slate-600'}`}
-                >
-                    Pipeline
-                </button>
-                <button
-                    onClick={() => setSubTab('performance')}
-                    className={`text-xs font-black uppercase tracking-widest pb-1 transition-all whitespace-nowrap ${subTab === 'performance' ? 'text-synapse-600 border-b-2 border-synapse-600' : 'text-slate-400 hover:text-slate-600'}`}
-                >
-                    Performance
-                </button>
+        <div className="h-full flex flex-col overflow-hidden">
+            <div className="px-6 pt-4 pb-3 border-b border-slate-200/70 dark:border-dark-800 flex items-center justify-between gap-4 flex-shrink-0">
+                <h3 className="text-base font-semibold tracking-tight text-slate-900 dark:text-dark-50">System</h3>
+                <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-dark-800 mr-8">
+                    <button
+                        type="button"
+                        onClick={() => setSubTab('pipeline')}
+                        className={`h-7 px-3 rounded-md text-xs font-semibold transition-all ${subTab === 'pipeline' ? 'bg-white dark:bg-dark-700 text-slate-900 dark:text-dark-50 shadow-sm' : 'text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100'}`}
+                    >
+                        Pipeline
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setSubTab('performance')}
+                        className={`h-7 px-3 rounded-md text-xs font-semibold transition-all ${subTab === 'performance' ? 'bg-white dark:bg-dark-700 text-slate-900 dark:text-dark-50 shadow-sm' : 'text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100'}`}
+                    >
+                        Performance
+                    </button>
+                </div>
             </div>
             <div className="flex-1 overflow-hidden">
                 {subTab === 'pipeline' && <DocumentStatus />}
@@ -871,57 +874,57 @@ function CloudPanel({ onToast }) {
 
     if (!status.configured) {
         return (
-            <div className="h-full flex flex-col items-center justify-center text-center px-8">
-                <div className="w-14 h-14 rounded-2xl bg-slate-50 dark:bg-dark-900/40 border border-slate-200 dark:border-dark-800 flex items-center justify-center mb-5">
-                    <Cloud size={26} className="text-slate-400 dark:text-dark-500" />
+            <div className="h-full flex flex-col px-7 py-6">
+                <PanelHeader title="Cloud & Sync" />
+                <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-dark-800 border border-slate-200/70 dark:border-dark-700/70 flex items-center justify-center mb-3.5">
+                        <Cloud size={22} className="text-slate-400 dark:text-dark-400" />
+                    </div>
+                    <h4 className="text-base font-bold tracking-tight text-slate-900 dark:text-dark-50 mb-1.5">Cloud sync isn&apos;t configured</h4>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-dark-400 max-w-sm leading-relaxed">
+                        Cortex works fully offline - your notes and documents stay on this device either way.
+                        Cross-device sync, backup, and collaboration are optional extras an administrator can enable.
+                    </p>
                 </div>
-                <h2 className="text-xl font-bold text-slate-800 dark:text-dark-50 mb-2">Cloud sync isn't configured</h2>
-                <p className="text-sm text-slate-500 dark:text-dark-400 max-w-xs leading-relaxed">
-                    Cortex works fully offline - your notes and documents stay on this device either way.
-                    Cross-device sync, backup, and collaboration are optional extras an administrator can enable.
-                </p>
             </div>
         );
     }
 
     if (!status.connected) {
         return (
-            <div className="p-7 space-y-0">
-                <div className="mb-5">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-1">Cloud account</h3>
-                    <p className="text-xs text-slate-400 dark:text-dark-500 mb-4 leading-relaxed">
-                        Optional - your local data stays on this device either way. Connect to enable cross-device
-                        sync, encrypted backup, and collaboration.
-                    </p>
-                    <Divider />
-                </div>
+            <div className="px-7 py-6">
+                <PanelHeader
+                    title="Cloud & Sync"
+                    desc="Optional - your local data stays on this device either way. Connect to enable cross-device sync, encrypted backup, and collaboration."
+                />
                 <div className="max-w-sm space-y-3 pt-4">
-                    <div className="flex gap-2 mb-2">
-                        <button onClick={() => setMode('signin')} className={`px-3 py-1.5 text-xs font-bold rounded-full transition-all ${mode === 'signin' ? 'bg-synapse-600 text-white' : 'bg-slate-100 dark:bg-dark-800 text-slate-500'}`}>Sign in</button>
-                        <button onClick={() => setMode('register')} className={`px-3 py-1.5 text-xs font-bold rounded-full transition-all ${mode === 'register' ? 'bg-synapse-600 text-white' : 'bg-slate-100 dark:bg-dark-800 text-slate-500'}`}>Create account</button>
+                    <div className="inline-grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-dark-800 mb-1">
+                        <button type="button" onClick={() => setMode('signin')} className={`h-8 px-4 text-xs font-semibold rounded-lg transition-all ${mode === 'signin' ? 'bg-white dark:bg-dark-700 text-slate-900 dark:text-dark-50 shadow-sm' : 'text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-200'}`}>Sign in</button>
+                        <button type="button" onClick={() => setMode('register')} className={`h-8 px-4 text-xs font-semibold rounded-lg transition-all ${mode === 'register' ? 'bg-white dark:bg-dark-700 text-slate-900 dark:text-dark-50 shadow-sm' : 'text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-200'}`}>Create account</button>
                     </div>
                     {mode === 'register' && (
                         <input
                             type="text" placeholder="Full name" value={form.full_name}
                             onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))}
-                            className="w-full px-3 py-2 text-sm bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50"
+                            className="w-full h-9 px-3 text-[13px] bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/25 focus:border-synapse-500 text-slate-800 dark:text-dark-50"
                         />
                     )}
                     <input
                         type="email" placeholder="Email" value={form.email}
                         onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                        className="w-full px-3 py-2 text-sm bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50"
+                        className="w-full h-9 px-3 text-[13px] bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/25 focus:border-synapse-500 text-slate-800 dark:text-dark-50"
                     />
                     <input
                         type="password" placeholder="Password" value={form.password}
                         onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
                         onKeyDown={e => { if (e.key === 'Enter') handleAuth(); }}
-                        className="w-full px-3 py-2 text-sm bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50"
+                        className="w-full h-9 px-3 text-[13px] bg-white dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/25 focus:border-synapse-500 text-slate-800 dark:text-dark-50"
                     />
                     <button
+                        type="button"
                         onClick={handleAuth}
                         disabled={busy}
-                        className="w-full py-2 bg-synapse-600 hover:bg-synapse-700 disabled:opacity-50 text-white text-sm font-bold rounded-xl transition-colors shadow-sm"
+                        className="w-full h-9 bg-synapse-600 hover:bg-synapse-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm"
                     >
                         {busy ? 'Please wait…' : mode === 'register' ? 'Create cloud account' : 'Connect'}
                     </button>
@@ -952,15 +955,12 @@ function CloudPanel({ onToast }) {
             >
                 <input
                     type="text" value={deleteInput} onChange={e => setDeleteInput(e.target.value)} placeholder={DELETE_PHRASE}
-                    className="w-full mt-1 mb-4 px-3 py-2 text-sm bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400/30 focus:border-red-400 text-slate-800 dark:text-dark-50 transition-all"
+                    className="w-full h-9 mt-1 mb-4 px-3 text-[13px] bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400/30 focus:border-red-400 text-slate-800 dark:text-dark-50 transition-all"
                 />
             </ConfirmDialog>
 
-            <div className="p-7 space-y-0">
-                <div className="mb-5">
-                    <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-4">Cloud account</h3>
-                    <Divider />
-                </div>
+            <div className="px-7 py-6">
+                <PanelHeader title="Cloud & Sync" />
 
                 <Row label="Connected as" desc={status.user?.email}>
                     <Btn onClick={handleSignOut}>Disconnect</Btn>
@@ -972,12 +972,12 @@ function CloudPanel({ onToast }) {
                         ? `Last synced ${new Date(status.lastResult.at).toLocaleString()} - ${status.lastResult.pushed} pushed, ${status.lastResult.pulled} pulled`
                         : 'Not synced yet - runs automatically every minute while online, or trigger it now'}
                 >
-                    <Btn onClick={handleSyncNow} className={busy ? 'opacity-50 pointer-events-none' : ''}>
-                        <span className="flex items-center gap-1.5"><RefreshCw size={12} />Sync now</span>
+                    <Btn onClick={handleSyncNow} disabled={busy}>
+                        <RefreshCw size={12} className={busy ? 'animate-spin' : ''} />Sync now
                     </Btn>
                 </Row>
                 {!!status.lastResult?.conflictDetails?.length && (
-                    <ul className="pb-3 text-xs text-slate-500 dark:text-dark-400 space-y-1">
+                    <ul className="py-2.5 text-xs text-slate-500 dark:text-dark-400 space-y-1">
                         {status.lastResult.conflictDetails.map(({ resourceType, resourceId, version, action, title }) => (
                             <li key={`${resourceType}:${resourceId}:${version}:${action}`}>
                                 {action === 'saved_local_copy'
@@ -992,15 +992,15 @@ function CloudPanel({ onToast }) {
                     label="Backup"
                     desc={backups[0] ? `Last backup ${new Date(backups[0].created_at).toLocaleString()} (${backups[0].kind})` : 'No backups yet'}
                 >
-                    <Btn onClick={handleBackupNow} className={busy ? 'opacity-50 pointer-events-none' : ''}>Back up now</Btn>
+                    <Btn onClick={handleBackupNow} disabled={busy}>Back up now</Btn>
                 </Row>
 
-                <div className="py-3">
-                    <p className="text-sm font-medium text-slate-800 dark:text-dark-100 mb-2">Devices</p>
+                <div className="py-3.5">
+                    <p className="text-[13px] font-medium text-slate-800 dark:text-dark-100 mb-2">Devices</p>
                     <div className="space-y-1.5">
                         {devices.length === 0 && <p className="text-xs text-slate-400 dark:text-dark-500">No devices registered.</p>}
                         {devices.map(d => (
-                            <div key={d.id} className="flex items-center justify-between px-3 py-2 bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-800 rounded-xl">
+                            <div key={d.id} className="flex items-center justify-between px-3 py-2.5 bg-slate-50 dark:bg-dark-950/60 border border-slate-200 dark:border-dark-800 rounded-xl">
                                 <div className="flex items-center gap-2.5 min-w-0">
                                     <Smartphone size={14} className="text-slate-400 flex-shrink-0" />
                                     <div className="min-w-0">
@@ -1011,7 +1011,7 @@ function CloudPanel({ onToast }) {
                                     </div>
                                 </div>
                                 {!d.revoked_at && (
-                                    <button onClick={() => handleRevokeDevice(d.id)} className="text-xs font-semibold text-red-500 hover:underline flex-shrink-0">Revoke</button>
+                                    <button type="button" onClick={() => handleRevokeDevice(d.id)} className="text-xs font-semibold text-red-500 hover:underline flex-shrink-0">Revoke</button>
                                 )}
                             </div>
                         ))}
@@ -1019,21 +1019,13 @@ function CloudPanel({ onToast }) {
                 </div>
                 <Divider />
 
-                <div className="flex items-start justify-between gap-6 py-3">
-                    <div>
-                        <p className="text-sm font-medium text-slate-800 dark:text-dark-100">Sign out of all devices</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">End every active cloud session, not just this one</p>
-                    </div>
+                <Row label="Sign out of all devices" desc="End every active cloud session, not just this one">
                     <Btn variant="danger" onClick={() => setShowSignOutAllConfirm(true)}>Sign out all</Btn>
-                </div>
+                </Row>
 
-                <div className="flex items-start justify-between gap-6 py-3">
-                    <div>
-                        <p className="text-sm font-medium text-red-500">Delete cloud account</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Permanently deletes your cloud profile - local data is unaffected</p>
-                    </div>
+                <Row label="Delete cloud account" labelClassName="text-red-500" desc="Permanently deletes your cloud profile - local data is unaffected" last>
                     <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete</Btn>
-                </div>
+                </Row>
             </div>
         </>
     );
@@ -1074,57 +1066,61 @@ export default function Settings({
 
     return (
         <div
-            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-50 flex items-center justify-center p-4"
             style={{ WebkitAppRegion: 'no-drag' }}
             onClick={onClose}
         >
             <div
-                className="bg-white dark:bg-dark-900 rounded-2xl w-full max-w-[906px] h-[710px] shadow-2xl overflow-hidden border border-slate-200/60 dark:border-dark-700/60 flex animate-scale-in relative"
+                className="bg-white dark:bg-dark-900 rounded-2xl w-full max-w-[820px] h-[min(640px,calc(100dvh-2.5rem))] shadow-2xl overflow-hidden border border-slate-200/70 dark:border-dark-700/70 flex animate-scale-in relative"
                 onClick={e => e.stopPropagation()}
             >
-                {/* ── Close Button (Absolute Top Right) ── */}
+                {/* ── Close Button (Top Right) ── */}
                 <button
+                    type="button"
+                    aria-label="Close settings"
                     onClick={onClose}
-                    className="absolute top-4 right-4 z-10 w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 dark:text-dark-500 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors focus:outline-none"
+                    className="absolute top-4 right-4 z-10 w-8 h-8 flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 dark:text-dark-400 dark:hover:text-dark-100 hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors focus:outline-none"
                 >
-                    <X size={18} />
+                    <X size={16} />
                 </button>
 
                 {/* ── Left nav ── */}
-                <div className="w-52 flex-shrink-0 bg-slate-50 dark:bg-dark-950/70 border-r border-slate-100 dark:border-dark-800 flex flex-col p-3">
-                    <div className="flex items-center px-2 py-2 mb-3">
-                        <h2 className="text-base font-bold text-slate-800 dark:text-dark-50">Settings</h2>
+                <aside className="w-56 flex-shrink-0 bg-slate-50/80 dark:bg-dark-950/60 border-r border-slate-200/70 dark:border-dark-800 flex flex-col p-3">
+                    <div className="flex items-center px-3 py-2.5 mb-2">
+                        <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-dark-50">Settings</h2>
                     </div>
 
-                    <nav className="flex flex-col gap-0.5 flex-1">
+                    <nav className="flex flex-col gap-0.5 flex-1 overflow-y-auto scrollbar-thin">
                         {NAV_ITEMS.map(({ id, label, Icon }) => (
                             <button
+                                type="button"
                                 key={id}
                                 onClick={() => setTab(id)}
-                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left w-full
+                                className={`h-9 flex items-center gap-2.5 px-3 rounded-lg text-[13px] transition-colors text-left w-full
                                     ${tab === id
-                                        ? 'bg-white dark:bg-dark-800 text-synapse-600 dark:text-synapse-400 shadow-sm border border-slate-100 dark:border-dark-700'
-                                        : 'text-slate-600 dark:text-dark-400 hover:bg-white/70 dark:hover:bg-dark-800/60 hover:text-slate-900 dark:hover:text-dark-100'}`}
+                                        ? 'bg-slate-200/80 dark:bg-dark-800 text-slate-900 dark:text-dark-50 font-semibold'
+                                        : 'text-slate-600 dark:text-dark-400 font-medium hover:bg-slate-200/50 dark:hover:bg-dark-800/50 hover:text-slate-900 dark:hover:text-dark-100'}`}
                             >
-                                <Icon size={16} className={tab === id ? 'text-synapse-500' : ''} />
-                                {label}
+                                <Icon size={15} className={tab === id ? 'text-slate-900 dark:text-dark-50' : 'text-slate-400 dark:text-dark-400'} />
+                                <span className="truncate">{label}</span>
                             </button>
                         ))}
                     </nav>
 
-                    <div className="pt-3 border-t border-slate-100 dark:border-dark-800">
+                    <div className="pt-2.5 mt-2 border-t border-slate-200/70 dark:border-dark-800">
                         <button
+                            type="button"
                             onClick={() => { onLogout?.(); onClose(); }}
-                            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors w-full"
+                            className="h-9 flex items-center gap-2.5 px-3 rounded-lg text-[13px] font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors w-full"
                         >
-                            <LogOut size={16} />
+                            <LogOut size={15} />
                             Log out
                         </button>
                     </div>
-                </div>
+                </aside>
 
                 {/* ── Right content ── */}
-                <div className="flex-1 overflow-y-auto relative">
+                <div className="flex-1 overflow-y-auto relative scrollbar-thin">
                     {tab === 'general' && <GeneralPanel theme={theme} setTheme={setTheme} perfProvider={perfProvider} setPerfProvider={setPerfProvider} onToast={onToast} />}
                     {tab === 'notifications' && <NotificationsPanel />}
                     {tab === 'personalization' && <PersonalizationPanel username={username} setUsername={setUsername} userStream={userStream} onOpenStreamSelector={handleOpenStreamSelector} onToast={onToast} />}

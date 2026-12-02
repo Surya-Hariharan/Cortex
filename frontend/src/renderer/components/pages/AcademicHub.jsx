@@ -22,30 +22,32 @@ import UploadNoteModal from '../shared/UploadNoteModal';
 const FilterSection = ({ title, children, defaultOpen = true }) => {
     const [isOpen, setIsOpen] = useState(defaultOpen);
     return (
-        <div className="border-b border-slate-100 dark:border-dark-800 py-4">
+        <div className="border-b border-slate-100 dark:border-dark-800/80 py-3.5 last:border-b-0">
             <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
-                className="w-full flex items-center justify-between text-xs font-bold text-slate-500 dark:text-dark-400 uppercase tracking-wider mb-2 hover:text-slate-800 dark:hover:text-dark-200 transition-colors"
+                className="w-full flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-dark-400 uppercase tracking-wider mb-2 hover:text-slate-800 dark:hover:text-dark-200 transition-colors"
             >
                 {title}
                 {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
-            {isOpen && <div className="space-y-1.5 animate-fade-in">{children}</div>}
+            {isOpen && <div className="space-y-1 animate-fade-in">{children}</div>}
         </div>
     );
 };
 
 const FilterItem = ({ label, count, active, onClick }) => (
     <button
+        type="button"
         onClick={onClick}
-        className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-sm transition-all ${active
-            ? 'bg-synapse-50 dark:bg-synapse-900/20 text-synapse-600 dark:text-synapse-400 font-semibold shadow-sm ring-1 ring-synapse-200 dark:ring-synapse-800/50'
-            : 'text-slate-600 dark:text-dark-400 hover:bg-slate-100 dark:hover:bg-dark-800'
+        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] transition-all ${active
+            ? 'bg-synapse-50 dark:bg-synapse-900/25 text-synapse-600 dark:text-synapse-300 font-semibold ring-1 ring-synapse-200/80 dark:ring-synapse-700/50'
+            : 'text-slate-600 dark:text-dark-400 font-medium hover:bg-slate-100 dark:hover:bg-dark-800/70 hover:text-slate-800 dark:hover:text-dark-200'
             }`}
     >
-        <span>{label}</span>
+        <span className="truncate">{label}</span>
         {count !== undefined && (
-            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${active ? 'bg-synapse-100 dark:bg-synapse-500/20' : 'bg-slate-200 dark:bg-dark-700'} text-slate-500 dark:text-dark-400`}>
+            <span className={`text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full ${active ? 'bg-synapse-100 dark:bg-synapse-500/20 text-synapse-700 dark:text-synapse-300' : 'bg-slate-200/80 dark:bg-dark-800 text-slate-500 dark:text-dark-400'}`}>
                 {count}
             </span>
         )}
@@ -209,67 +211,90 @@ export default function AcademicHub({ userStream }) {
         return counts;
     }, [publicNotes]);
 
+    const filteredNotes = useMemo(() => {
+        const query = searchQuery.trim().toLowerCase();
+        return publicNotes.filter(note => {
+            const matchesStream = activeStream === 'All' || note.stream === activeStream;
+            const matchesType = activeType === 'All' || note.type === activeType;
+            const matchesSearch = !query ||
+                note.title.toLowerCase().includes(query) ||
+                note.subject.toLowerCase().includes(query);
+            return matchesStream && matchesType && matchesSearch;
+        });
+    }, [publicNotes, activeStream, activeType, searchQuery]);
+
+    const handleResetFilters = () => {
+        setActiveStream('All');
+        setActiveYear('All');
+        setActiveType('All');
+        setSearchQuery('');
+        setSortBy('Most Recent');
+    };
+
     return (
-        <div className="h-full flex flex-col bg-white dark:bg-dark-950 animate-fade-in pr-2">
+        <div className="h-full flex flex-col bg-white dark:bg-dark-950 animate-fade-in overflow-hidden">
             <UploadNoteModal
                 isOpen={isUploadOpen}
                 onClose={() => setIsUploadOpen(false)}
                 onUploadSuccess={() => setIsUploadOpen(false)}
             />
-            {/* Header section with safe-area padding */}
-            <header className="flex-shrink-0 px-8 py-6 mb-2">
-                <div className="max-w-[1240px] mx-auto flex flex-col md:flex-row md:items-end justify-between gap-6">
-                    <div>
-                        <div className="flex items-center gap-3 mb-1">
-                            <div className="w-10 h-10 rounded-xl bg-synapse-600 flex items-center justify-center text-white shadow-lg shadow-synapse-200 dark:shadow-none">
-                                <GraduationCap size={24} />
-                            </div>
-                            <h1 className="text-2xl font-black tracking-tight text-slate-800 dark:text-dark-50">
-                                Academic <span className="text-synapse-600 dark:text-synapse-500">Knowledge Hub</span>
-                            </h1>
+            {/* Header */}
+            <header className="flex-shrink-0 px-8 pt-6 pb-5">
+                <div className="max-w-[1240px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-synapse-600 flex items-center justify-center text-white shrink-0 shadow-md shadow-synapse-500/15 dark:shadow-none">
+                            <GraduationCap size={20} />
                         </div>
-                        <p className="text-sm text-slate-500 dark:text-dark-400 font-medium">
-                            {activeStream === 'All'
-                                ? 'Discover peer-reviewed notes shared by seniors'
-                                : `Discovering notes for your stream: ${activeStream}`}
-                        </p>
+                        <div className="min-w-0">
+                            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-dark-50 leading-tight">
+                                Academic <span className="text-synapse-600 dark:text-synapse-400">Knowledge Hub</span>
+                            </h1>
+                            <p className="text-xs sm:text-sm text-slate-500 dark:text-dark-400 font-medium mt-0.5 truncate">
+                                {activeStream === 'All'
+                                    ? 'Discover peer-reviewed notes shared by seniors'
+                                    : `Discovering notes for your stream: ${activeStream}`}
+                            </p>
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                         <button
+                            type="button"
                             onClick={() => setIsUploadOpen(true)}
-                            className="px-5 py-2 bg-synapse-600 hover:bg-synapse-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-synapse-200 dark:shadow-none flex items-center gap-2 group active:scale-95"
+                            className="h-9 px-4 bg-synapse-600 hover:bg-synapse-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-sm inline-flex items-center gap-2 group active:scale-[0.99]"
                         >
-                            <Plus size={18} className="group-hover:rotate-90 transition-transform duration-300" />
+                            <Plus size={15} className="group-hover:rotate-90 transition-transform duration-300" />
                             Contribute Note
                         </button>
-                        <div className="relative group w-full md:w-64">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-synapse-500 transition-colors" size={16} />
+                        <div className="relative group w-full sm:w-64">
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-synapse-500 transition-colors pointer-events-none" size={15} />
                             <input
                                 type="text"
                                 placeholder="Search by title, subject, tags..."
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full pl-10 pr-4 py-2 bg-slate-100 dark:bg-dark-900/50 border border-transparent focus:border-synapse-500/50 focus:bg-white dark:focus:bg-dark-900 rounded-xl text-sm transition-all outline-none text-slate-800 dark:text-dark-100"
+                                className="w-full h-9 pl-9 pr-3.5 bg-slate-50 dark:bg-dark-900 border border-slate-200 dark:border-dark-800 focus:border-synapse-500 focus:ring-2 focus:ring-synapse-500/20 focus:bg-white dark:focus:bg-dark-900 rounded-xl text-xs sm:text-sm font-medium transition-all outline-none text-slate-800 dark:text-dark-100 placeholder-slate-400 dark:placeholder-dark-500"
                             />
                         </div>
                         <div ref={sortRef} className="relative">
                             <button
+                                type="button"
                                 onClick={() => setIsSortOpen(v => !v)}
-                                className="flex items-center gap-2 px-3 py-2 bg-slate-100 dark:bg-dark-900/50 border border-transparent hover:border-slate-200 dark:hover:border-dark-700 rounded-xl transition-all"
+                                className="h-9 flex items-center gap-2 px-3.5 bg-slate-50 dark:bg-dark-900 border border-slate-200 dark:border-dark-800 hover:border-slate-300 dark:hover:border-dark-700 rounded-xl transition-colors"
                             >
-                                <span className="text-xs font-bold text-slate-400 dark:text-dark-500">Sort:</span>
-                                <span className="text-xs font-bold text-slate-800 dark:text-dark-100">{sortBy}</span>
-                                <ChevronDown size={12} className={`text-slate-400 dark:text-dark-500 transition-transform duration-200 ${isSortOpen ? 'rotate-180' : ''}`} />
+                                <span className="text-xs font-medium text-slate-400 dark:text-dark-400">Sort:</span>
+                                <span className="text-xs font-semibold text-slate-800 dark:text-dark-100">{sortBy}</span>
+                                <ChevronDown size={13} className={`text-slate-400 dark:text-dark-400 transition-transform duration-200 ${isSortOpen ? 'rotate-180' : ''}`} />
                             </button>
                             {isSortOpen && (
-                                <div className="absolute right-0 top-full mt-1.5 z-50 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-xl shadow-xl overflow-hidden min-w-[180px]">
+                                <div className="absolute right-0 top-full mt-1.5 z-50 bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-700 rounded-xl shadow-xl overflow-hidden min-w-[180px] py-1">
                                     {['Most Recent', 'Most Downloaded', 'Highest Rated', 'Recommended for You'].map(opt => (
                                         <button
+                                            type="button"
                                             key={opt}
                                             onClick={() => { setSortBy(opt); setIsSortOpen(false); }}
-                                            className={`w-full text-left px-4 py-2.5 text-xs font-bold transition-colors ${sortBy === opt
-                                                ? 'text-synapse-600 dark:text-synapse-400 bg-synapse-50 dark:bg-synapse-900/20'
+                                            className={`w-full text-left px-3.5 py-2 text-xs font-semibold transition-colors ${sortBy === opt
+                                                ? 'text-synapse-600 dark:text-synapse-300 bg-synapse-50 dark:bg-synapse-900/20'
                                                 : 'text-slate-700 dark:text-dark-200 hover:bg-slate-50 dark:hover:bg-dark-800'
                                             }`}
                                         >
@@ -284,13 +309,13 @@ export default function AcademicHub({ userStream }) {
             </header>
 
             {/* Main Content Area */}
-            <div className="flex-1 overflow-hidden px-8 pb-8">
-                <div className="max-w-[1240px] mx-auto h-full flex gap-8">
+            <div className="flex-1 overflow-hidden px-8 pb-6">
+                <div className="max-w-[1240px] mx-auto h-full flex gap-6">
                     {/* Left Filter Panel */}
-                    <aside className="w-64 flex-shrink-0 flex flex-col h-full bg-slate-50/50 dark:bg-dark-900/30 rounded-2xl border border-slate-200/60 dark:border-dark-800/60 overflow-hidden">
-                        <div className="p-4 border-b border-slate-200 dark:border-dark-800 flex items-center gap-2">
-                            <Filter size={16} className="text-synapse-600 dark:text-synapse-500" />
-                            <h2 className="text-sm font-black text-slate-800 dark:text-dark-50 uppercase tracking-wider">Refine Results</h2>
+                    <aside className="w-60 flex-shrink-0 flex flex-col h-full bg-slate-50/60 dark:bg-dark-900/40 rounded-2xl border border-slate-200/70 dark:border-dark-800 overflow-hidden">
+                        <div className="px-4 py-3.5 border-b border-slate-200/70 dark:border-dark-800 flex items-center gap-2">
+                            <Filter size={15} className="text-synapse-600 dark:text-synapse-400" />
+                            <h2 className="text-xs font-bold text-slate-800 dark:text-dark-50 uppercase tracking-wider">Refine Results</h2>
                         </div>
 
                         <div className="flex-1 overflow-y-auto px-4 scrollbar-thin">
@@ -320,21 +345,21 @@ export default function AcademicHub({ userStream }) {
                             </FilterSection>
 
                             <FilterSection title="OCR Status">
-                                <div className="flex flex-wrap gap-2 pt-1">
-                                    <button className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-dark-800 text-[10px] font-bold text-slate-600 dark:text-dark-400 hover:bg-synapse-50 dark:hover:bg-synapse-900/20 hover:text-synapse-600 transition-all border border-transparent hover:border-synapse-200">
+                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    <button type="button" className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-dark-800 text-[11px] font-semibold text-slate-600 dark:text-dark-300 hover:bg-synapse-50 dark:hover:bg-synapse-900/20 hover:text-synapse-600 transition-colors border border-slate-200/60 dark:border-dark-700/60">
                                         OCR Processed
                                     </button>
-                                    <button className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-dark-800 text-[10px] font-bold text-slate-600 dark:text-dark-400 hover:bg-synapse-50 dark:hover:bg-synapse-900/20 hover:text-synapse-600 transition-all border border-transparent hover:border-synapse-200">
+                                    <button type="button" className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-dark-800 text-[11px] font-semibold text-slate-600 dark:text-dark-300 hover:bg-synapse-50 dark:hover:bg-synapse-900/20 hover:text-synapse-600 transition-colors border border-slate-200/60 dark:border-dark-700/60">
                                         Raw Scan
                                     </button>
                                 </div>
                             </FilterSection>
 
-                            <div className="py-6">
-                                <h3 className="text-xs font-bold text-slate-500 dark:text-dark-400 uppercase tracking-wider mb-3">Popular Tags</h3>
+                            <div className="py-4">
+                                <h3 className="text-[11px] font-semibold text-slate-500 dark:text-dark-400 uppercase tracking-wider mb-2.5">Popular Tags</h3>
                                 <div className="flex flex-wrap gap-1.5">
                                     {['Python', 'Calculus', 'Microservices', 'CAD', 'Signals', 'Java'].map(tag => (
-                                        <span key={tag} className="px-2 py-1 rounded-md bg-white dark:bg-dark-800 text-[10px] font-medium text-slate-500 dark:text-dark-400 border border-slate-200 dark:border-dark-700 cursor-pointer hover:border-synapse-400 dark:hover:border-synapse-500 transition-colors">
+                                        <span key={tag} className="px-2.5 py-1 rounded-lg bg-white dark:bg-dark-800 text-[11px] font-medium text-slate-500 dark:text-dark-400 border border-slate-200 dark:border-dark-700 cursor-pointer hover:border-synapse-400 dark:hover:border-synapse-500 transition-colors">
                                             #{tag}
                                         </span>
                                     ))}
@@ -342,54 +367,66 @@ export default function AcademicHub({ userStream }) {
                             </div>
                         </div>
 
-                        <div className="p-4 bg-slate-100 dark:bg-dark-900/50 border-t border-slate-200 dark:border-dark-800">
-                            <button className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white dark:bg-dark-800 text-slate-700 dark:text-dark-200 text-xs font-bold rounded-xl border border-slate-200 dark:border-dark-700 hover:bg-slate-50 dark:hover:bg-dark-700 transition-all shadow-sm">
+                        <div className="p-3 bg-slate-100/80 dark:bg-dark-900/60 border-t border-slate-200/70 dark:border-dark-800">
+                            <button
+                                type="button"
+                                onClick={handleResetFilters}
+                                className="w-full h-9 flex items-center justify-center gap-2 px-4 bg-white dark:bg-dark-800 text-slate-700 dark:text-dark-200 text-xs font-semibold rounded-xl border border-slate-200 dark:border-dark-700 hover:bg-slate-50 dark:hover:bg-dark-700 transition-colors shadow-sm"
+                            >
                                 Reset Filters
                             </button>
                         </div>
                     </aside>
 
                     {/* Right Notes Grid */}
-                    <main className="flex-1 overflow-y-auto pr-2 scrollbar-thin">
+                    <main className="flex-1 flex flex-col min-w-0 min-h-0">
                         {isLoading ? (
-                            <div className="h-full flex items-center justify-center text-slate-400 dark:text-dark-600">
-                                <div className="flex flex-col items-center gap-3">
-                                    <div className="w-8 h-8 border-2 border-synapse-500 border-t-transparent rounded-full animate-spin" />
+                            <div className="flex-1 rounded-2xl border border-slate-200/70 dark:border-dark-800 bg-white dark:bg-dark-900/30 flex items-center justify-center text-slate-400 dark:text-dark-500">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-5 h-5 border-2 border-synapse-500 border-t-transparent rounded-full animate-spin" />
                                     <span className="text-sm font-medium">Loading notes…</span>
                                 </div>
                             </div>
-                        ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                            {publicNotes
-                                .filter(note => {
-                                    const matchesStream = activeStream === 'All' || note.stream === activeStream;
-                                    const matchesSearch = note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                                        note.subject.toLowerCase().includes(searchQuery.toLowerCase());
-                                    return matchesStream && matchesSearch;
-                                })
-                                .map(note => (
-                                    <NoteCard key={note.id} note={note} />
-                                ))
-                            }
-                        </div>
-                        )}
-
-                        {/* Empty State */}
-                        {!isLoading && publicNotes.length === 0 && (
-                            <div className="h-full flex flex-col items-center justify-center text-center p-12">
-                                <div className="w-20 h-20 rounded-full bg-slate-50 dark:bg-dark-900 flex items-center justify-center text-slate-300 dark:text-dark-800 mb-6">
-                                    <Search size={40} />
+                        ) : filteredNotes.length > 0 ? (
+                            <div className="flex-1 overflow-y-auto pr-1 scrollbar-thin">
+                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                    {filteredNotes.map(note => (
+                                        <NoteCard key={note.id} note={note} />
+                                    ))}
                                 </div>
-                                <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-2">No public notes yet</h3>
-                                <p className="text-sm text-slate-500 dark:text-dark-400 max-w-xs mx-auto">
-                                    Be the first to contribute! Upload a note and set visibility to <b>Academic Hub</b>.
+                            </div>
+                        ) : (
+                            <div className="flex-1 rounded-2xl border border-slate-200/70 dark:border-dark-800 bg-white dark:bg-dark-900/30 flex flex-col items-center justify-center text-center px-6 py-12">
+                                <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-dark-800 flex items-center justify-center text-slate-400 dark:text-dark-500 mb-3.5">
+                                    <Search size={22} />
+                                </div>
+                                <h3 className="text-base font-bold tracking-tight text-slate-800 dark:text-dark-50 mb-1">
+                                    {publicNotes.length === 0 ? 'No public notes yet' : 'No matching notes'}
+                                </h3>
+                                <p className="text-xs sm:text-sm text-slate-500 dark:text-dark-400 max-w-xs mx-auto leading-relaxed mb-5">
+                                    {publicNotes.length === 0 ? (
+                                        <>Be the first to contribute! Upload a note and set visibility to <b>Academic Hub</b>.</>
+                                    ) : (
+                                        'Try adjusting your search query or resetting the active filters.'
+                                    )}
                                 </p>
-                                <button
-                                    onClick={() => setIsUploadOpen(true)}
-                                    className="mt-6 px-6 py-2 bg-synapse-600 hover:bg-synapse-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-synapse-200 dark:shadow-none"
-                                >
-                                    Contribute a Note
-                                </button>
+                                {publicNotes.length === 0 ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsUploadOpen(true)}
+                                        className="h-9 px-4 inline-flex items-center gap-2 bg-synapse-600 hover:bg-synapse-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-sm"
+                                    >
+                                        <Plus size={15} /> Contribute a Note
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={handleResetFilters}
+                                        className="h-9 px-4 inline-flex items-center gap-2 bg-slate-100 dark:bg-dark-800 hover:bg-slate-200 dark:hover:bg-dark-700 text-slate-700 dark:text-dark-200 text-xs font-semibold rounded-xl transition-colors"
+                                    >
+                                        Reset Filters
+                                    </button>
+                                )}
                             </div>
                         )}
                     </main>

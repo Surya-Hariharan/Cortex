@@ -125,12 +125,19 @@ export const CoreProvider = ({ children }) => {
     // Backend health polling
     useEffect(() => {
         let current = true;
+        let healthPoll;
         const check = async () => {
+            if (document.hidden) return;
             const status = await backendStatus.check();
-            if (current) setCloudStatus(status.state);
+            if (current && !document.hidden) setCloudStatus(status.state);
         };
-        check();
-        const healthPoll = setInterval(check, 10000);
+        const onVisibility = () => {
+            clearInterval(healthPoll);
+            if (document.hidden) return;
+            check();
+            healthPoll = setInterval(check, 10000);
+        };
+        onVisibility();
         const handleOnline = () => {
             setIsNetworkOnline(true);
             check();
@@ -141,12 +148,14 @@ export const CoreProvider = ({ children }) => {
         };
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
+        document.addEventListener('visibilitychange', onVisibility);
 
         return () => {
             current = false;
             clearInterval(healthPoll);
             window.removeEventListener('online', handleOnline);
             window.removeEventListener('offline', handleOffline);
+            document.removeEventListener('visibilitychange', onVisibility);
         };
     }, []);
 

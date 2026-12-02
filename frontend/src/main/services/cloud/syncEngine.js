@@ -27,13 +27,14 @@ const PUSH_BATCH_SIZE = 200;
 
 let _syncing = false;
 let _lastResult = null;
+let _lastResultRevision = null;
 
 function isEnabled() {
     return cloudClient.isConfigured() && !!cloudTokenStore.getCloudSession() && contentKey.hasContentKey();
 }
 
 function getLastResult() {
-    return _lastResult;
+    return _lastResultRevision === cloudTokenStore.getCloudSessionRevision() ? _lastResult : null;
 }
 
 function isSyncing() {
@@ -101,7 +102,7 @@ function reconcileRemote(db, blob, summary, fromPushConflict = false) {
     if (conflict?.action === 'saved_local_copy') summary.needsPush = true;
 }
 
-async function pushChanges(db, summary) {
+async function pushChanges(db, summary, revision) {
     const changes = db.getPendingSyncResources();
     for (let offset = 0; offset < changes.length; offset += PUSH_BATCH_SIZE) {
         const sent = new Map();
@@ -119,7 +120,7 @@ async function pushChanges(db, summary) {
         if (!blobs.length) continue;
 
         const result = await cloudSession.withValidAccessToken((accessToken, session) =>
-            cloudClient.syncPush(accessToken, { deviceId: session.device?.id, blobs })
+            cloudClient.syncPush(accessToken, { deviceId: session.device?.id, blobs }), revision
         );
 
         db.transaction(() => {
@@ -149,17 +150,20 @@ async function pushChanges(db, summary) {
     }
 }
 
-async function pullChanges(db, summary) {
+async function pullChanges(db, summary, revision) {
     let hasMore = true;
 
     while (hasMore) {
         const since = db.getSyncState('pull_cursor') || undefined;
         const result = await cloudSession.withValidAccessToken((accessToken, session) =>
-            cloudClient.syncPull(accessToken, { since, limit: 500, deviceId: session.device?.id })
+            cloudClient.syncPull(accessToken, { since, limit: 500, deviceId: session.device?.id }), revision
         );
         for (const blob of result.blobs) reconcileRemote(db, blob, summary);
         if (result.cursor) db.setSyncState('pull_cursor', result.cursor);
         summary.pulled += result.blobs.length;
+        if (result.hasMore && (!result.cursor || result.cursor === since)) {
+            throw new Error('Cloud sync stopped because the server did not advance the pull cursor.');
+        }
         hasMore = result.hasMore;
     }
 }
@@ -175,12 +179,13 @@ async function runSync({ trigger = 'manual' } = {}) {
     if (!db) return { skipped: true, reason: 'no_local_db' };
 
     _syncing = true;
+    const revision = cloudTokenStore.getCloudSessionRevision();
     const summary = { pushed: 0, pulled: 0, conflictDetails: [], needsPush: false };
     let outcome;
     try {
-        await pushChanges(db, summary);
-        await pullChanges(db, summary);
-        if (summary.needsPush) await pushChanges(db, summary);
+        await pushChanges(db, summary, revision);
+        await pullChanges(db, summary, revision);
+        if (summary.needsPush) await pushChanges(db, summary, revision);
         outcome = { ok: true };
     } catch (err) {
         outcome = { ok: false, error: err.message };
@@ -196,6 +201,7 @@ async function runSync({ trigger = 'manual' } = {}) {
         conflicts: summary.conflictDetails.length,
         conflictDetails: summary.conflictDetails,
     };
+    _lastResultRevision = revision;
     return _lastResult;
 }
 

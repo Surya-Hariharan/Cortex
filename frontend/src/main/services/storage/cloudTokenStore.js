@@ -15,14 +15,16 @@ const { encryptText, decryptText } = require('./encryption');
 const FILENAME = 'cortex-cloud-session.json';
 
 let _filePath = null;
+let sessionRevision = 0;
 
 function initCloudTokenStore(userDataPath) {
     _filePath = path.join(userDataPath, FILENAME);
 }
 
-function saveCloudSession(session) {
+function saveCloudSession(session, { rotation = false } = {}) {
     if (!_filePath) throw new Error('[cloudTokenStore] Not initialised. Call initCloudTokenStore(userDataPath) first.');
     fs.writeFileSync(_filePath, encryptText(JSON.stringify(session)), { mode: 0o600 });
+    if (!rotation) sessionRevision++;
 }
 
 function getCloudSession() {
@@ -36,6 +38,11 @@ function getCloudSession() {
 
 function clearCloudSession() {
     if (_filePath && fs.existsSync(_filePath)) fs.unlinkSync(_filePath);
+    sessionRevision++;
 }
 
-module.exports = { initCloudTokenStore, saveCloudSession, getCloudSession, clearCloudSession };
+function getCloudSessionRevision() {
+    return sessionRevision;
+}
+
+module.exports = { initCloudTokenStore, saveCloudSession, getCloudSession, clearCloudSession, getCloudSessionRevision };

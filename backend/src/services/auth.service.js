@@ -120,7 +120,7 @@ async function signOutAllDevices(userId, accessToken) {
 async function requestEmailVerification(userId, email) {
     const { data, error } = await supabase.supabaseAdmin().auth.admin.generateLink({ type: 'signup', email });
     if (error) {
-        logger.warn(`[auth] generateLink(signup) failed for ${email}: ${error.message}`);
+        logger.warn('[auth] Could not generate a confirmation link.');
         return;
     }
     const otp = data?.properties?.email_otp;
@@ -143,7 +143,7 @@ async function requestPasswordReset(email) {
     if (!error && data?.properties?.email_otp) {
         await emailService.sendPasswordResetEmail(email, data.properties.email_otp);
     } else if (error) {
-        logger.warn(`[auth] generateLink(recovery) failed for ${email}: ${error.message}`);
+        logger.warn('[auth] Could not generate a recovery link.');
     }
     return { message: 'If that email is registered, a reset code has been sent.' };
 }

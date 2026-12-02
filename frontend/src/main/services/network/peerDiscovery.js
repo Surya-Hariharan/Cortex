@@ -128,30 +128,29 @@ class PeerDiscovery {
         if (this.running) return;
         this.running = true;
 
-        this.socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+        const socket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+        this.socket = socket;
 
-        this.socket.on('error', (err) => {
-            console.error('[Cortex Mesh] Socket error:', err.message);
+        socket.on('error', () => {
+            if (this.socket === socket) this.stop();
         });
 
-        this.socket.on('message', (msg, rinfo) => {
-            this._handleMessage(msg, rinfo);
+        socket.on('message', (msg, rinfo) => {
+            if (this.socket === socket) this._handleMessage(msg, rinfo);
         });
 
-        this.socket.bind(BROADCAST_PORT, () => {
+        socket.bind(BROADCAST_PORT, () => {
+            if (this.socket !== socket) return;
             try {
-                this.socket.setBroadcast(true);
-                console.log(
-                    `[Cortex Mesh] Listening :${BROADCAST_PORT} | secure=${this._experimental} | peer=${this.peerId}`
-                );
-            } catch (err) {
-                console.warn('[Cortex Mesh] setBroadcast failed:', err.message);
+                socket.setBroadcast(true);
+            } catch {
+                this.stop();
+                return;
             }
+            this._broadcast();
+            this.broadcastTimer = setInterval(() => this._broadcast(), DISCOVERY_INTERVAL);
+            this.cleanupTimer = setInterval(() => this._cleanupPeers(), PEER_TIMEOUT / 2);
         });
-
-        this.broadcastTimer = setInterval(() => this._broadcast(), DISCOVERY_INTERVAL);
-        setTimeout(() => this._broadcast(), 500);
-        this.cleanupTimer = setInterval(() => this._cleanupPeers(), PEER_TIMEOUT / 2);
     }
 
     stop() {
@@ -175,7 +174,7 @@ class PeerDiscovery {
             let status = 'online';
             if (elapsed > PEER_TIMEOUT) status = 'offline';
             else if (elapsed > PEER_TIMEOUT / 2) status = 'idle';
-            return { ...p, status, lastSeen: this._formatLastSeen(elapsed) };
+            return { id: p.id, name: p.name, status, lastSeen: this._formatLastSeen(elapsed) };
         });
     }
 

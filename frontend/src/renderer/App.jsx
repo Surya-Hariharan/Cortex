@@ -38,6 +38,7 @@ const cloudLabels = {
     checking: 'Checking cloud',
     ready: 'Cloud connected',
     local: 'Local only',
+    paused: 'Cloud paused',
     invalid_config: 'Check cloud URL',
     unreachable: 'Cloud unavailable',
     database_unavailable: 'Cloud database unavailable',

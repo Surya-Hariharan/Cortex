@@ -9,7 +9,7 @@
  */
 
 const cloudClient = require('./cloudClient');
-const { getCloudSession, saveCloudSession, clearCloudSession } = require('../storage/cloudTokenStore');
+const { getCloudSession, saveCloudSession, clearCloudSession, getCloudSessionRevision } = require('../storage/cloudTokenStore');
 
 let pendingRefresh;
 
@@ -21,23 +21,24 @@ function expiredSession() {
     return Object.assign(new Error('Sign in to your cloud account again.'), { status: 401 });
 }
 
-async function refreshSession(session) {
+async function refreshSession(session, revision) {
+    if (getCloudSessionRevision() !== revision) throw expiredSession();
     const current = getCloudSession();
     if (!sameSession(current, session)) {
         if (current?.user?.id && current.user.id === session.user?.id && current.device?.id === session.device?.id) return current;
         throw expiredSession();
     }
-    if (sameSession(pendingRefresh?.session, session)) return pendingRefresh.promise;
+    if (pendingRefresh?.revision === revision && sameSession(pendingRefresh.session, session)) return pendingRefresh.promise;
     const promise = (async () => {
         let refreshed;
         try {
             refreshed = await cloudClient.refresh(session.refreshToken, session.device?.id);
         } catch (error) {
             if (error.status !== 401) throw error;
-            if (sameSession(getCloudSession(), session)) clearCloudSession();
+            if (getCloudSessionRevision() === revision && sameSession(getCloudSession(), session)) clearCloudSession();
             throw expiredSession();
         }
-        if (!sameSession(getCloudSession(), session) || !refreshed.accessToken
+        if (getCloudSessionRevision() !== revision || !sameSession(getCloudSession(), session) || !refreshed.accessToken
             || (session.user?.id && refreshed.user?.id && session.user.id !== refreshed.user.id)) throw expiredSession();
         const next = {
             ...session,
@@ -45,10 +46,10 @@ async function refreshSession(session) {
             refreshToken: refreshed.refreshToken ?? session.refreshToken,
             user: refreshed.user ?? session.user,
         };
-        saveCloudSession(next);
+        saveCloudSession(next, { rotation: true });
         return next;
     })();
-    pendingRefresh = { session, promise };
+    pendingRefresh = { session, revision, promise };
     try {
         return await promise;
     } finally {
@@ -56,17 +57,21 @@ async function refreshSession(session) {
     }
 }
 
-async function withValidAccessToken(fn) {
+async function withValidAccessToken(fn, revision = getCloudSessionRevision()) {
+    if (getCloudSessionRevision() !== revision) throw expiredSession();
     const session = getCloudSession();
     if (!session) throw Object.assign(new Error('No cloud session.'), { notConfigured: true });
+    let result;
     try {
-        return await fn(session.accessToken, session);
+        result = await fn(session.accessToken, session);
     } catch (err) {
         if (err.status !== 401) throw err;
-        const next = await refreshSession(session);
-        if (!sameSession(getCloudSession(), next)) throw expiredSession();
-        return fn(next.accessToken, next);
+        const next = await refreshSession(session, revision);
+        if (getCloudSessionRevision() !== revision || !sameSession(getCloudSession(), next)) throw expiredSession();
+        result = await fn(next.accessToken, next);
     }
+    if (getCloudSessionRevision() !== revision) throw expiredSession();
+    return result;
 }
 
 module.exports = { withValidAccessToken };

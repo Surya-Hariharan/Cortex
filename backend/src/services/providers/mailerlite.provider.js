@@ -14,7 +14,7 @@ function sleep(ms) {
 // be delivered right now).
 async function send({ to, subject, html, text }) {
     if (!config.mailerlite.apiKey) {
-        logger.warn(`[email:mailerlite] MAILERLITE_API_KEY not set - dropping email to=${to} subject="${subject}".`);
+        logger.warn('[email:mailerlite] API key missing. Delivery skipped.');
         return;
     }
 
@@ -30,6 +30,8 @@ async function send({ to, subject, html, text }) {
         try {
             const res = await fetch(MAILERLITE_TRANSACTIONAL_URL, {
                 method: 'POST',
+                redirect: 'error',
+                signal: AbortSignal.timeout(5_000),
                 headers: {
                     'Content-Type': 'application/json',
                     Accept: 'application/json',
@@ -37,20 +39,20 @@ async function send({ to, subject, html, text }) {
                 },
                 body: JSON.stringify(body),
             });
+            if (res.body) void res.body.cancel().catch(() => {});
             if (res.ok) {
-                logger.info(`[email:mailerlite] sent to=${to} subject="${subject}"`);
+                logger.info('[email:mailerlite] Delivery accepted.');
                 return;
             }
-            const detail = await res.text().catch(() => '');
-            throw new Error(`MailerLite responded ${res.status}: ${detail}`);
-        } catch (err) {
-            logger.warn(`[email:mailerlite] attempt ${attempt}/${MAX_ATTEMPTS} failed for to=${to}: ${err.message}`);
-            if (attempt === MAX_ATTEMPTS) {
-                logger.error(`[email:mailerlite] giving up on to=${to} subject="${subject}" after ${MAX_ATTEMPTS} attempts.`);
-                return;
-            }
-            await sleep(2 ** attempt * 250);
+            logger.warn(`[email:mailerlite] Delivery returned HTTP ${res.status}.`);
+        } catch {
+            logger.warn('[email:mailerlite] Delivery request failed.');
         }
+        if (attempt === MAX_ATTEMPTS) {
+            logger.error(`[email:mailerlite] Delivery failed after ${MAX_ATTEMPTS} attempts.`);
+            return;
+        }
+        await sleep(2 ** attempt * 250);
     }
 }
 

@@ -8,7 +8,9 @@ async function readPdf(filePath) {
     if (extname(filePath).toLowerCase() !== '.pdf') throw new Error('Select a PDF document.');
     const file = await open(filePath, 'r');
     try {
-        const { size } = await file.stat();
+        const metadata = await file.stat();
+        if (!metadata.isFile()) throw new Error('Select a regular PDF file.');
+        const { size } = metadata;
         if (size > MAX_PDF_BYTES) throw new Error('PDF exceeds the 25 MB import limit.');
         const buffer = Buffer.alloc(size + 1);
         let bytesRead = 0;

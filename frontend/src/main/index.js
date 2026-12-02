@@ -6,7 +6,8 @@
  * Loads the locally built renderer bundle from dist/renderer/index.html.
  */
 
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, net, powerMonitor } = require('electron');
+const { pathToFileURL } = require('node:url');
 const path = require('path');
 const fs = require('fs');
 const desktopEnv = {};
@@ -18,79 +19,15 @@ for (const name of ['NODE_ENV', 'CORTEX_CLOUD_API_URL', 'CORTEX_OPEN_DEVTOOLS', 
 // ── Local Auth Utilities ────────────────────────────────────────────────────────
 const bcrypt = require('bcryptjs');
 
-// Backend API connectivity has been intentionally removed.
-
-// ── Internet Connectivity Check ──────────────────────────────────────────────
-let isInternetOnline = false;
-let internetCheckInterval = null;
-let _consecutiveFailures = 0;
-const OFFLINE_THRESHOLD = 3;
-
-const PROBE_ENDPOINTS = [
-    'https://1.1.1.1',
-    'https://cloudflare.com',
-    'https://www.google.com',
-];
-
-// Tries each endpoint via HEAD request; returns true if ANY responds successfully.
-// AbortController enforces a 5 s per-probe timeout.
-async function checkInternetConnectivity() {
-    for (const url of PROBE_ENDPOINTS) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
-        try {
-            const res = await fetch(url, { method: 'HEAD', signal: controller.signal });
-            clearTimeout(timer);
-            // Any non-server-error response confirms connectivity
-            if (res.status < 500) return true;
-        } catch (_err) {
-            clearTimeout(timer);
-        }
-    }
-    return false;
-}
-
-async function updateInternetStatus() {
-    const probeResult = await checkInternetConnectivity();
-
-    let newStatus;
-    if (probeResult) {
-        _consecutiveFailures = 0;
-        newStatus = true;
-    } else {
-        _consecutiveFailures++;
-        // Stay ONLINE until OFFLINE_THRESHOLD consecutive failures are reached
-        newStatus = (_consecutiveFailures >= OFFLINE_THRESHOLD) ? false : isInternetOnline;
-    }
-
-    if (newStatus !== isInternetOnline) {
-        isInternetOnline = newStatus;
-        console.log(`[CORTEX-CONNECTIVITY] status changed: ${isInternetOnline ? 'ONLINE' : 'OFFLINE'}`);
-        mainWindow?.webContents.send('internet-status', { online: isInternetOnline });
-        // Coming back online is exactly when queued offline changes need to
-        // go out - retry immediately rather than waiting for the next
-        // interval tick (see startCloudSyncLoop below).
-        if (isInternetOnline && syncEngine.isEnabled()) {
-            syncEngine.runSync({ trigger: 'reconnect' }).catch(() => { });
-        }
-    }
-}
-
-function startInternetChecks() {
-    // Run immediately, then every 10 seconds
-    updateInternetStatus();
-    internetCheckInterval = setInterval(updateInternetStatus, 10000);
-}
-
-// ── Cloud sync / backup background loop ──────────────────────────────────
-// A single interval drives both: automatic sync every tick, and an
-// automatic backup once per calendar day. Both are strictly additive to the
-// local-first app - gated on isInternetOnline + syncEngine.isEnabled()
-// (which itself requires cloudClient.isConfigured(), an active cloud
-// session, and an established content key), so this is entirely inert
-// unless the user opted into cloud sync.
+const rendererPath = path.join(__dirname, '../../dist/renderer/index.html');
+const rendererUrl = pathToFileURL(rendererPath).href;
+const CLOUD_SYNC_INTERVAL_MS = 60_000;
 let cloudSyncInterval = null;
-const CLOUD_SYNC_INTERVAL_MS = 60 * 1000;
+let foregroundController = null;
+let cloudTickRunning = false;
+let suspended = false;
+let meshRequested = false;
+let startup;
 let _lastAutoBackupDate = null; // 'YYYY-MM-DD', in-memory only - worst case one extra automatic backup after a restart
 
 async function maybeRunAutoBackup() {
@@ -108,13 +45,43 @@ async function maybeRunAutoBackup() {
     }
 }
 
-function startCloudSyncLoop() {
-    if (cloudSyncInterval) return;
-    cloudSyncInterval = setInterval(async () => {
-        if (!isInternetOnline || !syncEngine.isEnabled()) return;
-        await syncEngine.runSync({ trigger: 'interval' }).catch(() => { });
-        await maybeRunAutoBackup();
-    }, CLOUD_SYNC_INTERVAL_MS);
+function foregroundWorkAllowed() {
+    return Boolean(!suspended && mainWindow?.isVisible() && !mainWindow?.isMinimized());
+}
+
+function updateForegroundWork() {
+    if (!foregroundWorkAllowed()) {
+        foregroundController?.abort();
+        foregroundController = null;
+        clearInterval(cloudSyncInterval);
+        cloudSyncInterval = null;
+        peerDiscovery?.stop();
+        return;
+    }
+    if (meshRequested) peerDiscovery?.start();
+    foregroundController ??= new AbortController();
+    if (cloudSyncInterval || !cloudClient.isConfigured()) return;
+
+    const { signal } = foregroundController;
+    const tick = async () => {
+        if (signal.aborted || cloudTickRunning || !net.isOnline() || !syncEngine.isEnabled()) return;
+        cloudTickRunning = true;
+        try {
+            await cloudClient.withRequestSignal(signal, async () => {
+                const result = await syncEngine.runSync({ trigger: 'interval' });
+                if (result.ok && !signal.aborted) await maybeRunAutoBackup();
+            });
+        } finally {
+            cloudTickRunning = false;
+        }
+    };
+    cloudSyncInterval = setInterval(() => void tick(), CLOUD_SYNC_INTERVAL_MS);
+}
+
+async function cloudReadiness() {
+    if (!cloudClient.isConfigured()) return { state: 'local' };
+    if (!foregroundWorkAllowed() || !foregroundController) return { state: 'paused' };
+    return cloudClient.withRequestSignal(foregroundController.signal, () => cloudClient.checkStatus());
 }
 
 // Session file stored in Electron's userData folder - survives app restarts
@@ -137,6 +104,11 @@ function readSession() {
 function writeSession(profile, localOwnerId = readSessionRecord()?.localOwnerId) {
     fs.writeFileSync(sessionFilePath(), JSON.stringify({ ...profile, localOwnerId }));
 }
+
+function writeAuthenticatedSession(profile, ownerId) {
+    if (readSessionRecord()?.localOwnerId !== ownerId && getCloudSession()) clearCloudSession();
+    writeSession(profile, ownerId);
+}
 function deleteSession() {
     const f = sessionFilePath();
     if (fs.existsSync(f)) fs.unlinkSync(f);
@@ -145,7 +117,6 @@ function deleteSession() {
 // Services
 const { initKeyStore } = require('./services/storage/keyStore');
 const { initializeDatabase, getDatabase } = require('./services/storage/database');
-const { EmbeddingsEngine } = require('./services/ai/embeddings');
 const { normalizePdf, normalizePdfBytes } = require('./services/storage/pdf-handler');
 const { PeerDiscovery } = require('./services/network/peerDiscovery');
 
@@ -159,7 +130,6 @@ const syncEngine = require('./services/cloud/syncEngine');
 const { withValidAccessToken } = require('./services/cloud/cloudSession');
 
 let mainWindow;
-let embeddingsEngine;
 let peerDiscovery;
 let offlineEngineReady = false;
 let localStorageReady = false;
@@ -191,7 +161,6 @@ function createWindow() {
         mainWindow.webContents.openDevTools({ mode: 'detach' });
     }
 
-    const rendererPath = path.join(__dirname, '../../dist/renderer/index.html');
 
     if (fs.existsSync(rendererPath)) {
         mainWindow.loadFile(rendererPath);
@@ -211,7 +180,13 @@ function createWindow() {
         `);
     }
 
-    mainWindow.on('closed', () => { mainWindow = null; });
+    for (const event of ['show', 'hide', 'minimize', 'restore']) mainWindow.on(event, updateForegroundWork);
+    mainWindow.on('closed', () => {
+        mainWindow = null;
+        meshRequested = false;
+        updateForegroundWork();
+    });
+    updateForegroundWork();
 
     mainWindow.webContents.on('did-finish-load', () => {
         if (offlineEngineReady) {
@@ -267,7 +242,7 @@ function initializeLocalStorage() {
 
         const dbPath = path.join(userData, 'cortex.db');
         initializeDatabase(dbPath);
-        console.log('[Cortex] Database initialized at', dbPath);
+        console.log('[Cortex] Database initialized');
         return true;
     } catch (error) {
         console.error('[Cortex] Local storage initialization failed:', error.message);
@@ -275,26 +250,19 @@ function initializeLocalStorage() {
     }
 }
 
-async function initializeEmbeddings() {
-    try {
-        const modelCandidates = [
-            path.join(app.getPath('userData'), 'models', 'bge-small-en-v1.5'),
-            path.join(__dirname, '../../models/bge-small-en-v1.5'),
-        ];
-        const modelDir = modelCandidates.find((dir) => fs.existsSync(path.join(dir, 'model.onnx'))) || modelCandidates[0];
-        embeddingsEngine = new EmbeddingsEngine(modelDir);
-        await embeddingsEngine.initialize();
-        console.log('[Cortex] Embeddings engine initialized');
-        offlineEngineReady = true;
-        mainWindow?.webContents.send('offline-engine-ready', { ready: true });
-    } catch (error) {
-        offlineEngineReady = false;
-        console.error('[Cortex] Embeddings initialization failed:', error.message);
-    }
-}
-
 // ── IPC Handlers ─────────────────────────────────────────────────────────────
 function registerIpcHandlers() {
+    const isTrustedFrame = (event) => event.sender === mainWindow?.webContents
+        && event.senderFrame === event.sender.mainFrame && event.senderFrame?.url === rendererUrl;
+    const handle = (channel, action) => ipcMain.handle(channel, (event, ...args) => {
+        if (!isTrustedFrame(event)) throw new Error('Desktop request rejected.');
+        return action(event, ...args);
+    });
+    const listen = (channel, action) => ipcMain.on(channel, (event, ...args) => {
+        if (isTrustedFrame(event)) action(event, ...args);
+    });
+
+
     // Zoom (triggered by preload scroll handler)
     const ZOOM_STEP = 0.1;
     const ZOOM_MIN = 0.5;
@@ -305,21 +273,20 @@ function registerIpcHandlers() {
         mainWindow.webContents.send('zoom-changed', Math.round(factor * 100));
     }
     // ── Window Controls ────────────────────────────────────────────────────
-    ipcMain.on('window-minimize', () => mainWindow?.minimize());
-    ipcMain.on('window-maximize', () => { mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); });
-    ipcMain.on('window-close', () => mainWindow?.close());
-    ipcMain.handle('window-is-maximized', () => mainWindow?.isMaximized() ?? false);
+    listen('window-minimize', () => mainWindow?.minimize());
+    listen('window-maximize', () => { mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); });
+    listen('window-close', () => mainWindow?.close());
+    handle('window-is-maximized', () => mainWindow?.isMaximized() ?? false);
 
     // ── Launch App (from landing page) ──────────────────────────────────────
-    ipcMain.on('launch-app', () => {
-        const rendererPath = path.join(__dirname, '../../dist/renderer/index.html');
+    listen('launch-app', () => {
         if (mainWindow && fs.existsSync(rendererPath)) {
             mainWindow.loadFile(rendererPath);
         }
     });
 
     // ── Session management ─────────────────────────────────────────────
-    ipcMain.handle('save-session', (_e, profile) => {
+    handle('save-session', (_e, profile) => {
         try {
             if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return { success: false };
             const session = readSession();
@@ -335,16 +302,19 @@ function registerIpcHandlers() {
         catch (err) { return { success: false, error: err.message }; }
     });
 
-    ipcMain.handle('get-session', () => readSession());
-    ipcMain.handle('desktop-startup', () => ({ storageReady: localStorageReady, profile: localStorageReady ? readSession() : null }));
-    ipcMain.handle('restart-desktop', () => {
+    handle('get-session', () => readSession());
+    handle('desktop-startup', async () => {
+        await startup;
+        return { storageReady: localStorageReady, profile: localStorageReady ? readSession() : null };
+    });
+    handle('restart-desktop', () => {
         app.relaunch();
         app.quit();
     });
 
-    ipcMain.on('logout', () => {
+    listen('logout', () => {
         deleteSession();
-        const rendererPath = path.join(__dirname, '../../dist/renderer/index.html');
+        clearCloudSession();
         if (!mainWindow) return;
         if (fs.existsSync(rendererPath)) {
             mainWindow.loadFile(rendererPath);
@@ -352,7 +322,7 @@ function registerIpcHandlers() {
     });
 
     // ── Local Auth API ──────────────────────────────────────────────────────────
-    ipcMain.handle('auth-register', async (_e, body) => {
+    handle('auth-register', async (_e, body) => {
         try {
             const { email, password, full_name } = body ?? {};
             if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -368,7 +338,7 @@ function registerIpcHandlers() {
             }
             const hash = await bcrypt.hash(password, 12);
             const userId = db.createUser(email, hash, full_name);
-            writeSession({ email, full_name }, userId);
+            writeAuthenticatedSession({ email, full_name }, userId);
             return {
                 status: 200,
                 data: {
@@ -381,7 +351,7 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('auth-login', async (_e, body) => {
+    handle('auth-login', async (_e, body) => {
         try {
             const { email, password } = body ?? {};
             if (typeof email !== 'string' || email.length > 254 || typeof password !== 'string' || !password || password.length > 512) {
@@ -397,7 +367,7 @@ function registerIpcHandlers() {
             if (!match) {
                 return { status: 401, data: { detail: 'Invalid credentials.' } };
             }
-            writeSession({ email: user.email, full_name: user.full_name }, user.id);
+            writeAuthenticatedSession({ email: user.email, full_name: user.full_name }, user.id);
             return {
                 status: 200,
                 data: {
@@ -410,7 +380,7 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('auth-change-password', async (_event, body) => {
+    handle('auth-change-password', async (_event, body) => {
         const { current_password: current, new_password: next } = body ?? {};
         if (typeof current !== 'string' || !current || current.length > 512 || typeof next !== 'string'
             || !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(next) || Buffer.byteLength(next) > 72) {
@@ -435,11 +405,11 @@ function registerIpcHandlers() {
     });
 
     // Forgot password is removed in local-first, return not supported
-    ipcMain.handle('auth-forgot-password', async () => {
+    handle('auth-forgot-password', async () => {
         return { status: 400, data: { detail: 'Password reset is not available in local-first mode. Please remember your password.' } };
     });
 
-    ipcMain.handle('auth-reset-password', async () => {
+    handle('auth-reset-password', async () => {
         return { status: 400, data: { detail: 'Password reset is not available.' } };
     });
 
@@ -488,7 +458,7 @@ function registerIpcHandlers() {
     // key (deviceKeys is main-process-only Node crypto, unreachable from the
     // renderer) and, on success, establish this device's copy of the cloud
     // content key (syncEngine.ensureDeviceEnrolled) so sync can run.
-    ipcMain.handle('cloud-auth-register', async (_e, { email, password, full_name, device }) => {
+    handle('cloud-auth-register', async (_e, { email, password, full_name, device }) => {
         if (!cloudClient.isConfigured()) return { success: false, notConfigured: true, error: 'Cloud sync is not configured.' };
         try {
             const result = await cloudClient.register({ email, password, full_name, device: { ...device, publicKey: deviceKeys.getPublicKey() } });
@@ -501,7 +471,7 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('cloud-auth-login', async (_e, { email, password, device }) => {
+    handle('cloud-auth-login', async (_e, { email, password, device }) => {
         if (!cloudClient.isConfigured()) return { success: false, notConfigured: true, error: 'Cloud sync is not configured.' };
         try {
             const result = await cloudClient.login({ email, password, device: { ...device, publicKey: deviceKeys.getPublicKey() } });
@@ -513,18 +483,18 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('cloud-auth-logout', async () => {
+    handle('cloud-auth-logout', async () => {
         const session = getCloudSession();
+        clearCloudSession();
         if (session?.accessToken && cloudClient.isConfigured()) {
             try { await cloudClient.logout(session.accessToken); } catch (_) { /* best-effort */ }
         }
-        clearCloudSession();
         return { success: true };
     });
 
     // "Sign out from all devices" - revokes every session server-side, not
     // just this one.
-    ipcMain.handle('cloud-auth-logout-all', async () => {
+    handle('cloud-auth-logout-all', async () => {
         if (!cloudClient.isConfigured()) return { success: false, notConfigured: true, error: 'Cloud sync is not configured.' };
         try {
             await withValidAccessToken((accessToken) => cloudClient.logoutAllDevices(accessToken));
@@ -535,7 +505,7 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('cloud-account-delete', async () => {
+    handle('cloud-account-delete', async () => {
         if (!cloudClient.isConfigured()) return { success: false, notConfigured: true, error: 'Cloud sync is not configured.' };
         try {
             await withValidAccessToken((accessToken) => cloudClient.deleteAccount(accessToken));
@@ -547,29 +517,29 @@ function registerIpcHandlers() {
         }
     });
 
-    ipcMain.handle('cloud-verify-email-request', authedCloudHandler((accessToken) => cloudClient.requestEmailVerification(accessToken)));
-    ipcMain.handle('cloud-verify-email-confirm', authedCloudHandler((accessToken, _session, token) => cloudClient.confirmEmailVerification(accessToken, token)));
+    handle('cloud-verify-email-request', authedCloudHandler((accessToken) => cloudClient.requestEmailVerification(accessToken)));
+    handle('cloud-verify-email-confirm', authedCloudHandler((accessToken, _session, token) => cloudClient.confirmEmailVerification(accessToken, token)));
 
-    ipcMain.handle('cloud-forgot-password', publicCloudHandler((email) => cloudClient.forgotPassword(email)));
-    ipcMain.handle('cloud-reset-password', publicCloudHandler((payload) => cloudClient.resetPassword(payload)));
+    handle('cloud-forgot-password', publicCloudHandler((email) => cloudClient.forgotPassword(email)));
+    handle('cloud-reset-password', publicCloudHandler((payload) => cloudClient.resetPassword(payload)));
 
-    ipcMain.handle('cloud-devices-list', authedCloudHandler((accessToken) => cloudClient.listDevices(accessToken)));
-    ipcMain.handle('cloud-devices-revoke', authedCloudHandler((accessToken, _session, deviceId) => cloudClient.revokeDevice(accessToken, deviceId)));
+    handle('cloud-devices-list', authedCloudHandler((accessToken) => cloudClient.listDevices(accessToken)));
+    handle('cloud-devices-revoke', authedCloudHandler((accessToken, _session, deviceId) => cloudClient.revokeDevice(accessToken, deviceId)));
 
-    ipcMain.handle('cloud-profile-get', authedCloudHandler((accessToken) => cloudClient.getMe(accessToken)));
-    ipcMain.handle('cloud-profile-update', authedCloudHandler((accessToken, _session, patch) => cloudClient.updateMe(accessToken, patch)));
-    ipcMain.handle('cloud-preferences-get', authedCloudHandler((accessToken) => cloudClient.getPreferences(accessToken)));
-    ipcMain.handle('cloud-preferences-set', authedCloudHandler((accessToken, _session, preferences) => cloudClient.setPreferences(accessToken, preferences)));
-    ipcMain.handle('cloud-subscription-get', authedCloudHandler((accessToken) => cloudClient.getSubscription(accessToken)));
+    handle('cloud-profile-get', authedCloudHandler((accessToken) => cloudClient.getMe(accessToken)));
+    handle('cloud-profile-update', authedCloudHandler((accessToken, _session, patch) => cloudClient.updateMe(accessToken, patch)));
+    handle('cloud-preferences-get', authedCloudHandler((accessToken) => cloudClient.getPreferences(accessToken)));
+    handle('cloud-preferences-set', authedCloudHandler((accessToken, _session, preferences) => cloudClient.setPreferences(accessToken, preferences)));
+    handle('cloud-subscription-get', authedCloudHandler((accessToken) => cloudClient.getSubscription(accessToken)));
 
-    ipcMain.handle('cloud-rag-list-libraries', authedCloudHandler((token) => cloudClient.listRagLibraries(token)));
-    ipcMain.handle('cloud-rag-create-library', authedCloudHandler((token, _session, name) => cloudClient.createRagLibrary(token, name)));
-    ipcMain.handle('cloud-rag-list-streams', authedCloudHandler((token, _session, id) => cloudClient.listRagStreams(token, id)));
-    ipcMain.handle('cloud-rag-create-stream', authedCloudHandler((token, _session, id, input) => cloudClient.createRagStream(token, id, input)));
+    handle('cloud-rag-list-libraries', authedCloudHandler((token) => cloudClient.listRagLibraries(token)));
+    handle('cloud-rag-create-library', authedCloudHandler((token, _session, name) => cloudClient.createRagLibrary(token, name)));
+    handle('cloud-rag-list-streams', authedCloudHandler((token, _session, id) => cloudClient.listRagStreams(token, id)));
+    handle('cloud-rag-create-stream', authedCloudHandler((token, _session, id, input) => cloudClient.createRagStream(token, id, input)));
 
     // ── Sync ──────────────────────────────────────────────────────────────
-    ipcMain.handle('cloud-sync-now', async () => syncEngine.runSync({ trigger: 'manual' }));
-    ipcMain.handle('cloud-sync-status', async () => {
+    handle('cloud-sync-now', async () => syncEngine.runSync({ trigger: 'manual' }));
+    handle('cloud-sync-status', async () => {
         const session = getCloudSession();
         return {
             configured: cloudClient.isConfigured(),
@@ -582,11 +552,11 @@ function registerIpcHandlers() {
     });
 
     // ── Backup ────────────────────────────────────────────────────────────
-    ipcMain.handle('cloud-backup-now', authedCloudHandler((accessToken, session, opts) =>
+    handle('cloud-backup-now', authedCloudHandler((accessToken, session, opts) =>
         cloudClient.createBackup(accessToken, { deviceId: session.device?.id, kind: 'manual', ...opts })
     ));
-    ipcMain.handle('cloud-backup-list', authedCloudHandler((accessToken) => cloudClient.listBackups(accessToken)));
-    ipcMain.handle('cloud-backup-restore', authedCloudHandler(async (accessToken, _session, backupId) => {
+    handle('cloud-backup-list', authedCloudHandler((accessToken) => cloudClient.listBackups(accessToken)));
+    handle('cloud-backup-restore', authedCloudHandler(async (accessToken, _session, backupId) => {
         const result = await cloudClient.restoreBackup(accessToken, backupId);
         const db = getDatabase();
         if (db) {
@@ -602,43 +572,43 @@ function registerIpcHandlers() {
     }));
 
     // ── Collaboration ─────────────────────────────────────────────────────
-    ipcMain.handle('cloud-friends-send-request', authedCloudHandler((accessToken, _s, addresseeEmail) => cloudClient.sendFriendRequest(accessToken, addresseeEmail)));
-    ipcMain.handle('cloud-friends-list-requests', authedCloudHandler((accessToken) => cloudClient.listFriendRequests(accessToken)));
-    ipcMain.handle('cloud-friends-respond', authedCloudHandler((accessToken, _s, requestId, accept) => cloudClient.respondToFriendRequest(accessToken, requestId, accept)));
-    ipcMain.handle('cloud-friends-list', authedCloudHandler((accessToken) => cloudClient.listFriends(accessToken)));
+    handle('cloud-friends-send-request', authedCloudHandler((accessToken, _s, addresseeEmail) => cloudClient.sendFriendRequest(accessToken, addresseeEmail)));
+    handle('cloud-friends-list-requests', authedCloudHandler((accessToken) => cloudClient.listFriendRequests(accessToken)));
+    handle('cloud-friends-respond', authedCloudHandler((accessToken, _s, requestId, accept) => cloudClient.respondToFriendRequest(accessToken, requestId, accept)));
+    handle('cloud-friends-list', authedCloudHandler((accessToken) => cloudClient.listFriends(accessToken)));
 
-    ipcMain.handle('cloud-workspaces-create', authedCloudHandler((accessToken, _s, payload) => cloudClient.createWorkspace(accessToken, payload)));
-    ipcMain.handle('cloud-workspaces-list', authedCloudHandler((accessToken) => cloudClient.listWorkspaces(accessToken)));
-    ipcMain.handle('cloud-workspaces-get', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.getWorkspace(accessToken, workspaceId)));
-    ipcMain.handle('cloud-workspaces-update', authedCloudHandler((accessToken, _s, workspaceId, patch) => cloudClient.updateWorkspace(accessToken, workspaceId, patch)));
-    ipcMain.handle('cloud-workspaces-delete', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.deleteWorkspace(accessToken, workspaceId)));
-    ipcMain.handle('cloud-workspaces-members', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.listWorkspaceMembers(accessToken, workspaceId)));
-    ipcMain.handle('cloud-workspaces-update-member', authedCloudHandler((accessToken, _s, workspaceId, userId, role) => cloudClient.updateMemberRole(accessToken, workspaceId, userId, role)));
-    ipcMain.handle('cloud-workspaces-remove-member', authedCloudHandler((accessToken, _s, workspaceId, userId) => cloudClient.removeMember(accessToken, workspaceId, userId)));
+    handle('cloud-workspaces-create', authedCloudHandler((accessToken, _s, payload) => cloudClient.createWorkspace(accessToken, payload)));
+    handle('cloud-workspaces-list', authedCloudHandler((accessToken) => cloudClient.listWorkspaces(accessToken)));
+    handle('cloud-workspaces-get', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.getWorkspace(accessToken, workspaceId)));
+    handle('cloud-workspaces-update', authedCloudHandler((accessToken, _s, workspaceId, patch) => cloudClient.updateWorkspace(accessToken, workspaceId, patch)));
+    handle('cloud-workspaces-delete', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.deleteWorkspace(accessToken, workspaceId)));
+    handle('cloud-workspaces-members', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.listWorkspaceMembers(accessToken, workspaceId)));
+    handle('cloud-workspaces-update-member', authedCloudHandler((accessToken, _s, workspaceId, userId, role) => cloudClient.updateMemberRole(accessToken, workspaceId, userId, role)));
+    handle('cloud-workspaces-remove-member', authedCloudHandler((accessToken, _s, workspaceId, userId) => cloudClient.removeMember(accessToken, workspaceId, userId)));
 
-    ipcMain.handle('cloud-invitations-create', authedCloudHandler((accessToken, _s, workspaceId, payload) => cloudClient.createInvitation(accessToken, workspaceId, payload)));
-    ipcMain.handle('cloud-invitations-list', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.listInvitations(accessToken, workspaceId)));
+    handle('cloud-invitations-create', authedCloudHandler((accessToken, _s, workspaceId, payload) => cloudClient.createInvitation(accessToken, workspaceId, payload)));
+    handle('cloud-invitations-list', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.listInvitations(accessToken, workspaceId)));
     // NOTE: workspace-level content-key wrapping (so an accepted invite can
     // actually decrypt the notebook's shared content) isn't implemented in
     // this pass - only the personal per-user cloud content key (contentKey.js)
     // is. wrappedContentKey is sent as null until that handshake is built.
-    ipcMain.handle('cloud-invitations-accept', authedCloudHandler((accessToken, _s, token) => cloudClient.acceptInvitation(accessToken, token, null)));
-    ipcMain.handle('cloud-invitations-decline', authedCloudHandler((accessToken, _s, token) => cloudClient.declineInvitation(accessToken, token)));
+    handle('cloud-invitations-accept', authedCloudHandler((accessToken, _s, token) => cloudClient.acceptInvitation(accessToken, token, null)));
+    handle('cloud-invitations-decline', authedCloudHandler((accessToken, _s, token) => cloudClient.declineInvitation(accessToken, token)));
 
-    ipcMain.handle('cloud-organizations-create', authedCloudHandler((accessToken, _s, name) => cloudClient.createOrganization(accessToken, name)));
-    ipcMain.handle('cloud-organizations-add-member', authedCloudHandler((accessToken, _s, orgId, userId, role) => cloudClient.addOrganizationMember(accessToken, orgId, userId, role)));
-    ipcMain.handle('cloud-organizations-remove-member', authedCloudHandler((accessToken, _s, orgId, userId) => cloudClient.removeOrganizationMember(accessToken, orgId, userId)));
+    handle('cloud-organizations-create', authedCloudHandler((accessToken, _s, name) => cloudClient.createOrganization(accessToken, name)));
+    handle('cloud-organizations-add-member', authedCloudHandler((accessToken, _s, orgId, userId, role) => cloudClient.addOrganizationMember(accessToken, orgId, userId, role)));
+    handle('cloud-organizations-remove-member', authedCloudHandler((accessToken, _s, orgId, userId) => cloudClient.removeOrganizationMember(accessToken, orgId, userId)));
 
     // ── Notifications ─────────────────────────────────────────────────────
-    ipcMain.handle('cloud-notifications-list', authedCloudHandler((accessToken, _s, unreadOnly) => cloudClient.listNotifications(accessToken, unreadOnly)));
-    ipcMain.handle('cloud-notifications-mark-read', authedCloudHandler((accessToken, _s, id) => cloudClient.markNotificationRead(accessToken, id)));
-    ipcMain.handle('cloud-notifications-mark-all-read', authedCloudHandler((accessToken) => cloudClient.markAllNotificationsRead(accessToken)));
+    handle('cloud-notifications-list', authedCloudHandler((accessToken, _s, unreadOnly) => cloudClient.listNotifications(accessToken, unreadOnly)));
+    handle('cloud-notifications-mark-read', authedCloudHandler((accessToken, _s, id) => cloudClient.markNotificationRead(accessToken, id)));
+    handle('cloud-notifications-mark-all-read', authedCloudHandler((accessToken) => cloudClient.markAllNotificationsRead(accessToken)));
 
-    ipcMain.on('zoom-in', () => { if (!mainWindow) return; const c = mainWindow.webContents.getZoomFactor(); broadcastZoom(Math.min(+(c + ZOOM_STEP).toFixed(1), ZOOM_MAX)); });
-    ipcMain.on('zoom-out', () => { if (!mainWindow) return; const c = mainWindow.webContents.getZoomFactor(); broadcastZoom(Math.max(+(c - ZOOM_STEP).toFixed(1), ZOOM_MIN)); });
-    ipcMain.on('zoom-reset', () => { if (!mainWindow) return; broadcastZoom(1.0); });
-    ipcMain.on('zoom-set', (_e, pct) => { if (!mainWindow) return; broadcastZoom(Math.min(Math.max(+(pct / 100).toFixed(2), ZOOM_MIN), ZOOM_MAX)); });
-    ipcMain.handle('zoom-get', () => mainWindow ? Math.round(mainWindow.webContents.getZoomFactor() * 100) : 100);
+    listen('zoom-in', () => { if (!mainWindow) return; const c = mainWindow.webContents.getZoomFactor(); broadcastZoom(Math.min(+(c + ZOOM_STEP).toFixed(1), ZOOM_MAX)); });
+    listen('zoom-out', () => { if (!mainWindow) return; const c = mainWindow.webContents.getZoomFactor(); broadcastZoom(Math.max(+(c - ZOOM_STEP).toFixed(1), ZOOM_MIN)); });
+    listen('zoom-reset', () => { if (!mainWindow) return; broadcastZoom(1.0); });
+    listen('zoom-set', (_e, pct) => { if (!mainWindow) return; broadcastZoom(Math.min(Math.max(+(pct / 100).toFixed(2), ZOOM_MIN), ZOOM_MAX)); });
+    handle('zoom-get', () => mainWindow ? Math.round(mainWindow.webContents.getZoomFactor() * 100) : 100);
 
     // ── Search ──────────────────────────────────────────────────────────────
     function localDocumentOwner() {
@@ -671,15 +641,15 @@ function registerIpcHandlers() {
         };
     }
 
-    ipcMain.handle('list-local-projects', localProjectRequest((db, ownerId) => ({ projects: db.listLocalProjects(ownerId) })));
-    ipcMain.handle('create-local-project', localProjectRequest((db, ownerId, title) => ({
+    handle('list-local-projects', localProjectRequest((db, ownerId) => ({ projects: db.listLocalProjects(ownerId) })));
+    handle('create-local-project', localProjectRequest((db, ownerId, title) => ({
         project: db.createLocalProject(ownerId, projectTitle(title)),
     })));
-    ipcMain.handle('rename-local-project', localProjectRequest((db, ownerId, id, title) => {
+    handle('rename-local-project', localProjectRequest((db, ownerId, id, title) => {
         if (typeof id !== 'string' || !db.renameLocalProject(ownerId, id, projectTitle(title))) throw new Error('Project not found.');
         return { renamed: true };
     }));
-    ipcMain.handle('delete-local-project', localProjectRequest(async (db, ownerId, id) => {
+    handle('delete-local-project', localProjectRequest(async (db, ownerId, id) => {
         if (typeof id !== 'string' || !db.hasLocalProject(ownerId, id)) throw new Error('Project not found.');
         const { response } = await dialog.showMessageBox(mainWindow, {
             type: 'warning', message: 'Delete this project and its imported PDFs?',
@@ -690,7 +660,7 @@ function registerIpcHandlers() {
         return { deleted: db.deleteLocalProject(ownerId, id) };
     }));
 
-    ipcMain.handle('search', async (_event, query, stream) => {
+    handle('search', async (_event, query, stream) => {
         try {
             if (typeof query !== 'string' || !query.trim() || query.length > 2000) throw new Error('Enter a search query of up to 2,000 characters.');
             const { ownerId, streamId } = pdfScope(stream);
@@ -699,7 +669,7 @@ function registerIpcHandlers() {
     });
 
     let pdfImportInProgress = false;
-    ipcMain.handle('upload-pdf', async (_event, stream) => {
+    handle('upload-pdf', async (_event, stream) => {
         if (pdfImportInProgress) return { error: 'A PDF import is already running.' };
         pdfImportInProgress = true;
         try {
@@ -723,7 +693,7 @@ function registerIpcHandlers() {
         finally { pdfImportInProgress = false; }
     });
 
-    ipcMain.handle('save-original-pdf', async (_event, sourceId, stream) => {
+    handle('save-original-pdf', async (_event, sourceId, stream) => {
         try {
             const { ownerId, streamId } = pdfScope(stream);
             if (!Number.isSafeInteger(sourceId) || sourceId < 1) throw new Error('Invalid PDF.');
@@ -740,14 +710,14 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('list-local-pdfs', (_event, stream) => {
+    handle('list-local-pdfs', (_event, stream) => {
         try {
             const { ownerId, streamId } = pdfScope(stream);
             return { documents: getDatabase().listLocalPdfs(ownerId, streamId) };
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('reindex-local-pdf', async (_event, sourceId, stream) => {
+    handle('reindex-local-pdf', async (_event, sourceId, stream) => {
         if (pdfImportInProgress) return { error: 'PDF processing is already running.' };
         pdfImportInProgress = true;
         try {
@@ -765,7 +735,7 @@ function registerIpcHandlers() {
     });
 
     let pdfDeleteInProgress = false;
-    ipcMain.handle('delete-local-pdf', async (_event, sourceId, stream) => {
+    handle('delete-local-pdf', async (_event, sourceId, stream) => {
         if (pdfDeleteInProgress) return { error: 'A document deletion is already pending.' };
         pdfDeleteInProgress = true;
         try {
@@ -783,49 +753,52 @@ function registerIpcHandlers() {
     });
 
     // ── Stats - local DB only ────────────────────────────────────────────────
-    ipcMain.handle('get-stats', async () => {
+    handle('get-stats', async () => {
         try { return getDatabase()?.getStats() ?? { documents: 0, embeddings: 0 }; }
         catch { return { documents: 0, embeddings: 0 }; }
     });
 
     // ── Backend status ──────────────────────────────────────────────────────
-    ipcMain.handle('backend-ready', async () => (await cloudClient.checkStatus()).state === 'ready');
-    ipcMain.handle('cloud-api-status', () => cloudClient.checkStatus());
+    handle('backend-ready', async () => (await cloudReadiness()).state === 'ready');
+    handle('cloud-api-status', cloudReadiness);
 
-    ipcMain.handle('get-offline-engine-status', () => offlineEngineReady);
+    handle('get-offline-engine-status', () => offlineEngineReady);
 
     // ── Internet status ─────────────────────────────────────────────────────
-    ipcMain.handle('get-internet-status', () => isInternetOnline);
+    handle('get-internet-status', () => net.isOnline());
 
     // ── Performance ─────────────────────────────────────────────────────────
-    ipcMain.handle('get-perf-stats', () => {
-        if (!embeddingsEngine?.isReady()) return { provider: 'cpu', lastEmbedTimeMs: 0, avgEmbedTimeMs: 0, embedHistory: [], ready: false };
-        return { ...embeddingsEngine.getPerfStats(), ready: true };
-    });
+    handle('get-perf-stats', () => ({
+        provider: localStorageReady ? 'SQLite keyword index' : null,
+        ready: localStorageReady,
+        embedHistory: [],
+    }));
 
     // ── Network ─────────────────────────────────────────────────────────────
-    ipcMain.handle('share-to-network', () => ({ success: false, error: 'Peer discovery is available. Document transfer is unavailable.' }));
+    handle('share-to-network', () => ({ success: false, error: 'Peer discovery is available. Document transfer is unavailable.' }));
 
-    ipcMain.handle('get-peers', () => {
+    handle('get-peers', () => {
         const real = peerDiscovery?.getPeers() ?? [];
         return { peers: real };
     });
 
-    ipcMain.handle('mesh-start', () => {
+    handle('mesh-start', () => {
         if (!peerDiscovery) {
             peerDiscovery = new PeerDiscovery({ identityPath: path.join(app.getPath('userData'), 'cortex-peer-identity.json') });
         }
-        peerDiscovery.start();
+        meshRequested = true;
+        updateForegroundWork();
         return { success: true };
     });
 
-    ipcMain.handle('mesh-stop', () => {
+    handle('mesh-stop', () => {
+        meshRequested = false;
         peerDiscovery?.stop();
         return { success: true };
     });
 
     // ── Notes ────────────────────────────────────────────────────────────────
-    ipcMain.handle('add-note', (_event, note) => {
+    handle('add-note', (_event, note) => {
         try {
             const db = getDatabase();
             if (!db) return { error: 'Database not ready' };
@@ -834,23 +807,23 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('get-notes', () => {
+    handle('get-notes', () => {
         try { return { notes: getDatabase()?.getNotes() ?? [] }; }
         catch { return { notes: [] }; }
     });
 
-    ipcMain.handle('delete-note', (_event, id) => {
+    handle('delete-note', (_event, id) => {
         try { getDatabase()?.deleteNote(id); return { success: true }; }
         catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('toggle-note-complete', (_event, id) => {
+    handle('toggle-note-complete', (_event, id) => {
         try { getDatabase()?.toggleNoteComplete(id); return { success: true }; }
         catch (e) { return { error: e.message }; }
     });
 
     // ── Workspace Pages ──────────────────────────────────────────────────────
-    ipcMain.handle('create-page', (_event, id, title, content, parentId) => {
+    handle('create-page', (_event, id, title, content, parentId) => {
         try {
             const db = getDatabase();
             if (!db) return { error: 'Local workspace storage is unavailable.' };
@@ -859,7 +832,7 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('update-page', (_event, id, title, content) => {
+    handle('update-page', (_event, id, title, content) => {
         try {
             const db = getDatabase();
             if (!db) return { error: 'Local workspace storage is unavailable.' };
@@ -868,7 +841,7 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('get-page', (_event, id) => {
+    handle('get-page', (_event, id) => {
         try {
             const db = getDatabase();
             if (!db) return { error: 'Local workspace storage is unavailable.' };
@@ -876,7 +849,7 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('get-pages', () => {
+    handle('get-pages', () => {
         try {
             const db = getDatabase();
             if (!db) return { error: 'Local workspace storage is unavailable.' };
@@ -884,7 +857,7 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    ipcMain.handle('delete-page', (_event, id) => {
+    handle('delete-page', (_event, id) => {
         try {
             const db = getDatabase();
             if (!db) return { error: 'Local workspace storage is unavailable.' };
@@ -894,7 +867,7 @@ function registerIpcHandlers() {
     });
 
     // ── Window Controls ──────────────────────────────────────────────────────
-    ipcMain.on('update-titlebar-overlay', (_event, settings) => {
+    listen('update-titlebar-overlay', (_event, settings) => {
         if (!mainWindow || !mainWindow.setTitleBarOverlay) return;
         try {
             mainWindow.setTitleBarOverlay(settings);
@@ -908,24 +881,40 @@ function registerIpcHandlers() {
 // ── App Lifecycle ────────────────────────────────────────────────────────────
 app.disableHardwareAcceleration();
 
-app.whenReady().then(() => {
+if (!app.requestSingleInstanceLock()) app.quit();
+else app.whenReady().then(() => {
     registerIpcHandlers();
-    localStorageReady = initializeLocalStorage();
     createWindow();
-    if (localStorageReady) void initializeEmbeddings();
-
-    // Start 10-second internet connectivity checks
-    startInternetChecks();
-    // Optional cloud sync/backup loop - inert unless cloud sync is enabled.
-    startCloudSyncLoop();
-
+    startup = new Promise(resolve => setImmediate(() => {
+        localStorageReady = initializeLocalStorage();
+        offlineEngineReady = localStorageReady;
+        if (offlineEngineReady) mainWindow?.webContents.send('offline-engine-ready', { ready: true });
+        resolve();
+    }));
+    powerMonitor.on('suspend', () => {
+        suspended = true;
+        updateForegroundWork();
+    });
+    powerMonitor.on('resume', () => {
+        suspended = false;
+        updateForegroundWork();
+        mainWindow?.webContents.send('internet-status', { online: net.isOnline() });
+    });
     app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+    app.on('second-instance', () => {
+        if (!mainWindow) return;
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+    });
+});
+
+app.on('before-quit', () => {
+    suspended = true;
+    updateForegroundWork();
 });
 
 app.on('window-all-closed', () => {
-    if (internetCheckInterval) clearInterval(internetCheckInterval);
-    if (cloudSyncInterval) clearInterval(cloudSyncInterval);
     if (process.platform !== 'darwin') app.quit();
 });

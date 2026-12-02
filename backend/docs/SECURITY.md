@@ -33,11 +33,12 @@ The December 1 post-update audit found zero high or critical advisories in eithe
 | High | Current backups omit rows changed after the backup cursor. Automatic content-key transfer to the next device is incomplete, limiting recovery after device loss. | [Sync repository](../src/repositories/sync.repository.js), [enrollment](../../frontend/src/main/services/cloud/syncEngine.js) |
 | Medium | Timestamp-only sync pagination can skip records near page boundaries. Use a stable timestamp and unique tie-breaker. | [Sync repository](../src/repositories/sync.repository.js) |
 | Medium | Local profiles share the OS user data and device key. PDF parsing runs in Electron main, and the file-size cap does not bound decoded content. | [Electron main](../../frontend/src/main/index.js) |
-| Medium | Development email logging can expose one-time codes and invite links to log readers. | [Email service](../src/services/email.service.js) |
 
 ## Deployment checks
 
 The Electron renderer uses sandboxing and context isolation. Main blocks renderer-initiated navigation, new windows, and session permission requests. Cloud payloads are encrypted on the device.
+
+Desktop IPC validates the calling window, main frame, and bundled page URL. The renderer cannot initiate network connections. When the window is hidden or the system suspends, Cortex stops LAN discovery, pauses automatic sync, and cancels background cloud requests. Cloud requests use HTTPS for remote hosts and reject redirects. LAN announcements support discovery only.
 
 Electron imports only its supported settings from the root dotenv file. PostgreSQL, Supabase service role, JWT, and MailerLite credentials belong in `backend/.env` or the backend deployment's secret store.
 

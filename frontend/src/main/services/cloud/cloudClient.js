@@ -10,6 +10,12 @@
  * Mirrors backend's route surface 1:1 - see backend/src/routes/*.
  */
 
+const requestContext = new (require('node:async_hooks').AsyncLocalStorage)();
+
+function withRequestSignal(signal, work) {
+    return requestContext.run(signal, work);
+}
+
 function baseUrl() {
     return process.env.CORTEX_CLOUD_API_URL?.trim() || null;
 }
@@ -40,11 +46,13 @@ async function request(path, { method = 'GET', body, accessToken, query, timeout
 
     let res;
     let data;
+    const backgroundSignal = requestContext.getStore();
+    const deadline = AbortSignal.timeout(timeout);
     try {
         res = await fetch(`${url}${path}${qs}`, {
             method,
             redirect: 'error',
-            signal: AbortSignal.timeout(timeout),
+            signal: backgroundSignal ? AbortSignal.any([deadline, backgroundSignal]) : deadline,
             headers: {
                 ...(body ? { 'Content-Type': 'application/json' } : {}),
                 ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -56,6 +64,9 @@ async function request(path, { method = 'GET', body, accessToken, query, timeout
             throw error;
         });
     } catch {
+        if (backgroundSignal?.aborted) {
+            throw Object.assign(new Error('Cloud requests are paused while Cortex is hidden.'), { code: 'paused' });
+        }
         throw Object.assign(new Error('Could not reach the Cortex cloud API.'), { code: 'unreachable', networkError: true });
     }
     if (!res.ok) {
@@ -73,11 +84,13 @@ async function checkStatus() {
     } catch (error) {
         if (error.code === 'invalid_config') return { state: 'invalid_config' };
         if (error.status === 503 && error.data?.database === 'unavailable') return { state: 'database_unavailable' };
-        if (error.code === 'unreachable') return { state: 'unreachable' };
+        if (error.code === 'unreachable' || error.code === 'paused') return { state: error.code };
     }
     try {
         if ((await request('/health', { timeout: 3_000 })).status === 'ok') return { state: 'database_unknown' };
-    } catch { /* No recognizable Cortex health endpoint. */ }
+    } catch (error) {
+        if (error.code === 'paused') return { state: 'paused' };
+    }
     return { state: 'unreachable' };
 }
 
@@ -306,6 +319,7 @@ function createRagStream(accessToken, libraryId, input) {
 }
 
 module.exports = {
+    withRequestSignal,
     listRagLibraries,
     createRagLibrary,
     listRagStreams,

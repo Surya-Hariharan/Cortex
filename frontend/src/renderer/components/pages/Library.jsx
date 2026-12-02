@@ -56,14 +56,14 @@ const STATUS_CONFIG = {
     review: { label: 'Needs review', icon: AlertCircle, color: 'text-amber-500 bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/50' },
 };
 
-const FILTERS = ['All', 'PDFs', 'Scans', 'Research', 'Recordings'];
+const FILTERS = [['All', 'all'], ['Indexed', 'indexed'], ['Needs review', 'review']];
 
 export default function Library({ onUploadPdf, onToast, userStream }) {
     const [files, setFiles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState('list');
     const [searchQuery, setSearchQuery] = useState('');
-    const [activeFilter, setActiveFilter] = useState('All');
+    const [activeFilter, setActiveFilter] = useState('all');
 
     useEffect(() => {
         loadDocuments();
@@ -127,15 +127,27 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
         _raw: doc,
     }));
 
-    const filteredFiles = displayFiles.filter(f => {
-        const matchesSearch = f.name.toLowerCase().includes(searchQuery.toLowerCase()) || f.subject.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesFilter = activeFilter === 'All' ||
-            (activeFilter === 'PDFs' && f.type === 'pdf') ||
-            (activeFilter === 'Scans' && f.type === 'scan') ||
-            (activeFilter === 'Research' && f.type === 'research') ||
-            (activeFilter === 'Recordings' && f.type === 'recording');
-        return matchesSearch && matchesFilter;
-    });
+    const needle = searchQuery.trim().toLowerCase();
+    const filteredFiles = displayFiles.filter(file =>
+        (activeFilter === 'all' || activeFilter === file.status) &&
+        (file.name.toLowerCase().includes(needle) || file.subject.toLowerCase().includes(needle))
+    );
+
+    function fileActions(file) {
+        return (
+            <div className="flex items-center justify-end gap-1.5 text-slate-500 dark:text-dark-400">
+                <button type="button" onClick={() => handleReindex(file.id)} className="rounded-md p-2 hover:bg-slate-100 dark:hover:bg-dark-800" aria-label="Reindex PDF" title="Reindex PDF">
+                    <RefreshCw size={14} />
+                </button>
+                <button type="button" onClick={() => saveOriginal(file.id)} className="rounded-md p-2 hover:bg-slate-100 dark:hover:bg-dark-800" aria-label="Save original PDF" title="Save original PDF">
+                    <Download size={14} />
+                </button>
+                <button type="button" onClick={() => handleDelete(file.id)} className="rounded-md p-2 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20" aria-label="Delete file" title="Delete file">
+                    <Trash2 size={14} />
+                </button>
+            </div>
+        );
+    }
 
     const totalSizeBytes = files.reduce((acc, d) => acc + (d.file_size || 0), 0);
     const totalSize = formatSize(totalSizeBytes);
@@ -145,8 +157,8 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
     const stats = [
         { label: 'Total Files', value: files.length, icon: FileText, iconBg: 'bg-synapse-50 dark:bg-synapse-900/20', iconColor: 'text-synapse-500' },
         { label: 'Indexed', value: indexedCount, icon: CheckCircle2, iconBg: 'bg-emerald-50 dark:bg-emerald-900/20', iconColor: 'text-emerald-500' },
-        { label: 'AI Chunks', value: totalChunks, icon: Zap, iconBg: 'bg-blue-50 dark:bg-blue-900/20', iconColor: 'text-blue-500' },
-        { label: 'Storage', value: totalSize, icon: HardDrive, iconBg: 'bg-amber-50 dark:bg-amber-900/20', iconColor: 'text-amber-500' },
+        { label: 'Search chunks', value: totalChunks, icon: Zap, iconBg: 'bg-blue-50 dark:bg-blue-900/20', iconColor: 'text-blue-500' },
+        { label: 'PDF size', value: totalSize, icon: HardDrive, iconBg: 'bg-amber-50 dark:bg-amber-900/20', iconColor: 'text-amber-500' },
     ];
 
     const emptyState = files.length === 0 ? (
@@ -249,14 +261,15 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
                             />
                         </div>
                         <div className="flex items-center gap-1 h-9 px-1 bg-slate-100/80 dark:bg-dark-950 border border-slate-200/70 dark:border-dark-800 rounded-xl">
-                            {FILTERS.map(f => (
+                            {FILTERS.map(([label, id]) => (
                                 <button
                                     type="button"
-                                    key={f}
-                                    onClick={() => setActiveFilter(f)}
-                                    className={`h-7 px-3 text-xs font-semibold rounded-lg transition-all ${activeFilter === f ? 'bg-synapse-600 text-white shadow-sm' : 'text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100'}`}
+                                    key={id}
+                                    aria-pressed={activeFilter === id}
+                                    onClick={() => setActiveFilter(id)}
+                                    className={`h-7 px-3 text-xs font-semibold rounded-lg transition-all ${activeFilter === id ? 'bg-synapse-600 text-white shadow-sm' : 'text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100'}`}
                                 >
-                                    {f}
+                                    {label}
                                 </button>
                             ))}
                         </div>
@@ -337,19 +350,7 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
                                                             </div>
                                                         </td>
                                                         <td className="px-5 py-3.5 text-right">
-                                                            <div className="flex items-center justify-end gap-1.5">
-                                                                {file.type === 'pdf' && (
-                                                                    <button type="button" onClick={() => handleReindex(file.id)} className="h-8 w-8 inline-flex items-center justify-center hover:bg-white dark:hover:bg-dark-700 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-dark-600 transition-all text-amber-400 hover:text-amber-600 opacity-0 group-hover:opacity-100" title="Reindex PDF" aria-label="Reindex PDF">
-                                                                        <RefreshCw size={14} />
-                                                                    </button>
-                                                                )}
-                                                                <button type="button" onClick={() => handleDelete(file.id)} aria-label="Delete file" className="h-8 w-8 inline-flex items-center justify-center hover:bg-white dark:hover:bg-dark-700 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-dark-600 transition-all text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100">
-                                                                    <Trash2 size={14} />
-                                                                </button>
-                                                                <button type="button" onClick={() => saveOriginal(file.id)} aria-label="Save original PDF" className="h-8 w-8 inline-flex items-center justify-center hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-all text-slate-400">
-                                                                    <Download size={14} />
-                                                                </button>
-                                                            </div>
+                                                            {fileActions(file)}
                                                         </td>
                                                     </tr>
                                                 );
@@ -369,9 +370,6 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
                                     const statusConfig = STATUS_CONFIG[file.status];
                                     return (
                                         <div key={file.id} className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-2xl p-4 hover:shadow-md hover:border-slate-300 dark:hover:border-dark-700 transition-all group cursor-pointer relative">
-                                            <button type="button" aria-label="Delete file" onClick={() => handleDelete(file.id)} className="absolute top-3 right-3 h-7 w-7 inline-flex items-center justify-center rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-50 dark:hover:bg-red-900/20 text-slate-400 hover:text-red-500 transition-all">
-                                                <Trash2 size={13} />
-                                            </button>
                                             <div className={`w-10 h-10 rounded-xl ${typeConfig.color} flex items-center justify-center mb-3.5`}>
                                                 <typeConfig.icon size={20} />
                                             </div>
@@ -383,6 +381,7 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
                                                 </span>
                                                 <span className="text-[11px] tabular-nums text-slate-400 dark:text-dark-500">{file.date}</span>
                                             </div>
+                                            {fileActions(file)}
                                         </div>
                                     );
                                 })}

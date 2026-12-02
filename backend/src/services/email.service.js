@@ -11,9 +11,8 @@ const collaborationTemplates = require('../templates/collaboration');
 // already follows this; the console provider trivially can't fail.
 const providers = {
     console: {
-        async send({ to, subject, text }) {
-            const message = `[email:console] to=${to} subject="${subject}"`;
-            logger.info(config.env === 'development' ? `${message}\n${text}` : message);
+        async send() {
+            logger.info('[email:console] Delivery skipped. Configure a mail provider to deliver messages.');
         },
     },
     mailerlite: mailerliteProvider,

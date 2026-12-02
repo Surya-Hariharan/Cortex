@@ -28,7 +28,7 @@ The compatibility entry point serves the desktop's current API on port 4000. To 
 <details>
 <summary>Configure email delivery and remote access</summary>
 
-The default console provider writes development email to logs, which may contain one-time codes or invitation links. For hosted delivery, configure `EMAIL_PROVIDER=mailerlite` and the MailerLite settings in the template. Verify delivery with a test account before depending on it. Use HTTPS for remote API access and keep deployment credentials in the backend secret store.
+The default console provider records a generic delivery status. Configure `EMAIL_PROVIDER=mailerlite` or the relevant Supabase email flow for delivery. Verify delivery with a test account before depending on it. Use HTTPS for remote API access and keep deployment credentials in the backend secret store.
 
 </details>
 

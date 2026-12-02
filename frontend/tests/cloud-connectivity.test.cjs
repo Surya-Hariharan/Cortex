@@ -11,6 +11,28 @@ const { withValidAccessToken } = require('../src/main/services/cloud/cloudSessio
 const tokens = require('../src/main/services/storage/cloudTokenStore');
 const keyStore = require('../src/main/services/storage/keyStore');
 
+test('pausing background requests cancels an active readiness probe without a fallback request', async (t) => {
+    const oldUrl = process.env.CORTEX_CLOUD_API_URL;
+    let started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const paths = [];
+    const server = createServer((req, _res) => { paths.push(req.url); started(); }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(async () => {
+        if (oldUrl === undefined) delete process.env.CORTEX_CLOUD_API_URL;
+        else process.env.CORTEX_CLOUD_API_URL = oldUrl;
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
+    });
+    process.env.CORTEX_CLOUD_API_URL = `http://127.0.0.1:${server.address().port}`;
+    const controller = new AbortController();
+    const pending = cloudClient.withRequestSignal(controller.signal, () => cloudClient.checkStatus());
+    await waiting;
+    controller.abort();
+    assert.deepEqual(await pending, { state: 'paused' });
+    assert.deepEqual(paths, ['/ready']);
+});
+
 test('cloud catalog requests forward the account token and match the catalog API routes', async (t) => {
     const previous = process.env.CORTEX_CLOUD_API_URL;
     const requests = [];
@@ -106,4 +128,22 @@ test('cloud calls share one token refresh and a concurrent sign-out stays signed
     continueRefresh({ accessToken: 'obsolete' });
     await assert.rejects(stale, /sign in/i);
     assert.equal(tokens.getCloudSession(), null);
+});
+
+test('a successful cloud response is discarded after the local cloud session changes', async (t) => {
+    const folder = fs.mkdtempSync(path.join(tmpdir(), 'cortex-cloud-response-'));
+    tokens.initCloudTokenStore(folder);
+    keyStore._reset(randomBytes(32));
+    t.after(() => {
+        tokens.clearCloudSession();
+        keyStore._reset();
+        fs.rmdirSync(folder);
+    });
+    tokens.saveCloudSession({ accessToken: 'account-one', refreshToken: 'old' });
+    let finish;
+    const request = withValidAccessToken(() => new Promise(resolve => { finish = resolve; }));
+    tokens.saveCloudSession({ accessToken: 'account-two', refreshToken: 'new' });
+    finish({ data: 'old account response' });
+    await assert.rejects(request, { status: 401 });
+    assert.equal(tokens.getCloudSession().accessToken, 'account-two');
 });

@@ -1,60 +1,71 @@
 # Cortex
 
-Cortex is a local-first study workspace for students. Create rich-text pages, import text from PDFs, and keep working offline. An optional cloud service adds accounts, encrypted sync for supported resources, backup markers, and collaboration APIs.
+**A local-first study workspace for your notes, projects, and PDFs.**
 
-[Quick start](#quick-start) · [Try the desktop app](#try-the-desktop-app) · [Feature status](#feature-status) · [Documentation](#documentation)
+Write lecture notes, organize your work by project, and find the right page in a PDF without an internet connection. The desktop app runs without a server. Connect an optional cloud account when you want to sync supported notes and workspace pages.
+
+[![CI status](https://github.com/Surya-Hariharan/Cortex/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Surya-Hariharan/Cortex/actions/workflows/ci.yml)
+
+[Run Cortex](#quick-start) · [Try it with a lecture PDF](#try-the-desktop-app) · [Connect cloud sync](#connect-cloud-sync) · [Explore the code](#documentation)
+
+## What you can do with Cortex
+
+| If you want to… | Use Cortex to… |
+| --- | --- |
+| Keep a lecture and your notes together | Write rich-text notes in **Workspace** and keep related PDFs in a named project. |
+| Find a passage later | Search the text of imported PDFs by keyword and see which file and page each match came from. |
+| Work with a patchy connection | Open saved pages, import PDFs, and search indexed text on your device. |
+| Tidy up your reading list | Filter for **Indexed** or **Needs review**, switch between grid and list views, and reindex, export, or delete PDFs. |
 
 ## Quick start
 
-Install Node.js 22.12 or later, Python, and a C/C++ toolchain for the Electron SQLite rebuild. Run these commands from the repository root.
+Run the desktop app from source. Install Node.js 22.12 or later, Python, and a C/C++ build toolchain for the native SQLite dependency. Run these commands from the repository root.
 
 ```sh
 npm run setup:frontend
 npm --prefix frontend start
 ```
 
-<details>
-<summary>Develop locally or enable local embeddings</summary>
-
-- Run `npm run dev:frontend` for the development app or `npm run build` to build the renderer.
-- To enable BGE embeddings, place `model.onnx` and `tokenizer.json` in `frontend/models/bge-small-en-v1.5/` or `models/bge-small-en-v1.5/` under Electron user data. Cortex uses a hash-based fallback when the model is unavailable.
-
-</details>
-
-<details>
-<summary>Connect the optional cloud service</summary>
-
-1. Configure and start the [backend](backend/README.md).
-2. Copy [the desktop settings template](.env.example) to `.env` in the repository root and set `CORTEX_CLOUD_API_URL` to the backend address.
-3. Restart Cortex, open **Settings → Cloud & Sync**, and create or connect a cloud account. Desktop sign-in uses a separate local account.
-
-</details>
+Create a local account when Cortex opens. [Desktop development and troubleshooting](frontend/README.md)
 
 ## Try the desktop app
 
-1. Create a local account or sign in. The app also offers guest access when offline on a fresh install.
-2. Open **Workspace**, create a page, and add a few lines of text. Restart Cortex and reopen the page to see what was saved locally.
-3. Open **Search → My Library** and use the PDF upload action with a text-based PDF up to 25 MiB. Image-only scans require OCR before import.
+1. Open **Workspace**, create a page, and write a few lines of lecture notes.
+2. Open **Search → My Library** and import a text-based PDF up to **25 MiB**.
+3. Select the **Search** tab next to **My Library** and enter a distinctive word from the PDF. Check the filename and page number in the matching excerpt.
+4. Create a project from the sidebar, import a PDF under **Files**, and try the project's **Search** tab. Restart Cortex to reopen your saved pages and projects.
+
+<details>
+<summary>Try an image-only scan</summary>
+
+Cortex can keep the original PDF and flag pages with no extractable text for review. Run OCR separately to add a text layer, then import the resulting PDF to make that text searchable.
+
+</details>
+
+## Connect cloud sync
+
+1. [Configure and start the Cortex backend](backend/README.md#local-setup).
+2. Copy the [desktop environment template](.env.example) to `.env` in the repository root and set `CORTEX_CLOUD_API_URL`. Use HTTPS for a remote server.
+3. Restart Cortex and open **Settings → Cloud & Sync** to connect a cloud account. Desktop sign-in uses a separate local account.
+
+Cortex encrypts supported notes and workspace pages before uploading them. PDF import and indexing stay on the desktop. Automatic content-key transfer to a second device and full historical restore are still incomplete. [Sync and backup details](backend/docs/ARCHITECTURE.md#sync-and-backups)
 
 ## Feature status
 
-| Area | Current behavior |
-| --- | --- |
-| Workspace | Rich-text pages are saved on the device. |
-| PDF import | The desktop extracts and indexes text locally. |
-| Knowledge and projects | The prompt bar supports <kbd>Enter</kbd> to submit and <kbd>Shift</kbd> + <kbd>Enter</kbd> for a newline. The Knowledge screen uses a placeholder adapter for search and chat. Project content is session-only. |
-| Account recovery | Local password reset is unavailable. Cloud account recovery is a separate backend flow. |
-| Cloud sync and backups | Sync covers notes and workspace pages. Automatic content-key transfer and full historical restore are pending. See the [backend limits](backend/docs/ARCHITECTURE.md#sync-and-backups). |
-| LAN sharing | Discovery requires consent. The share action reports reachable peers. |
+| Area | Available today | Still ahead |
+| --- | --- | --- |
+| Documents | Text extraction from PDFs, keyword search, and project-scoped retrieval | Built-in OCR, Word imports, and agent-generated answers |
+| Accounts and sync | Local accounts, local password changes, and optional cloud account and sync APIs | Local password recovery, automatic key transfer, and full historical restore |
+| Sharing | Opt-in LAN peer discovery | Authenticated peer transfer, Bluetooth pairing, and desktop campus sharing |
 
 ## Documentation
 
 | I want to… | Start here |
 | --- | --- |
-| Trace desktop startup, local storage, or cloud sync | [Cortex architecture](docs/ARCHITECTURE.md) |
-| Run the cloud API or look up a route | [Backend setup](backend/README.md) · [API reference](backend/docs/API.md) |
-| Build, test, or submit a change | [Contributing](CONTRIBUTING.md) · [Verification guide](backend/docs/TESTING.md) |
-| See what changed | [Changelog](CHANGELOG.md) |
-| Participate or report a concern | [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) |
+| Develop the desktop app | [Frontend guide](frontend/README.md) |
+| Run the cloud service or call its API | [Backend guide](backend/README.md) · [API reference](backend/docs/API.md) |
+| Trace a PDF or cloud request through the app | [Desktop PDF workflow](frontend/README.md#try-the-pdf-workflow) · [Backend architecture](backend/docs/ARCHITECTURE.md) |
+| Contribute or verify a change | [Contributing](CONTRIBUTING.md) · [Verification guide](backend/docs/TESTING.md) |
+| See releases or report a security issue | [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md) |
 
 Cortex is available under the [MIT license](LICENSE).

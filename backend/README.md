@@ -1,21 +1,20 @@
-# Cortex backend
+# Cortex Cloud
 
-The optional Express API provides cloud authentication, encrypted sync, backup markers, collaboration, and notifications. The desktop can run independently.
+**Add cloud accounts and sync to the Cortex desktop workspace.** This optional Express API uses Supabase for identity and PostgreSQL for application data. It handles sign-in, encrypted note and page sync, and a catalog for libraries and streams.
 
-[Local setup](#local-setup) · [Check the service](#check-the-service) · [Reference](#reference)
+[Start the API](#local-setup) · [Check readiness](#check-the-service) · [Choose a service](#service-entry-points) · [Explore the API](#reference)
 
 ## Local setup
 
-Use Node.js 22 or later. From this directory, copy [the environment template](.env.example) to `.env`.
+Use Node.js 22.12 or later. From this directory, copy the [environment template](.env.example) to `.env`. Use a Supabase project you control for local development.
 
-| Setting | Purpose |
+| Set this | To enable |
 | --- | --- |
-| `SUPABASE_JWT_SECRET` | Optional legacy HS256 verification key. Tokens without a configured local verification key are validated by Supabase Auth. |
-| `SUPABASE_URL` and `SUPABASE_ANON_KEY` | Identify the project and support sign-in, refresh, and verification. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only credential for account administration. |
-| `DATABASE_URL` | Supabase PostgreSQL connection string for migrations and API queries. |
-| `PORT` and `CORS_ORIGINS` | Listening port, which defaults to 4000, and optional browser origin allowlist. |
-| `IDENTITY_PORT` and `CATALOG_PORT` | Ports for standalone deployments. Defaults are 4001 and 4002. |
+| `SUPABASE_URL` and `SUPABASE_ANON_KEY` | Supabase Auth and user-scoped catalog requests |
+| `DATABASE_URL` | PostgreSQL migrations, compatibility API queries, and database readiness |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server-side account administration |
+| `SUPABASE_JWT_SECRET` | Optional local verification of legacy HS256 tokens |
+| `PORT` and `CORS_ORIGINS` | A custom API port and browser origin allowlist |
 
 ```sh
 npm ci
@@ -23,31 +22,55 @@ npm run migrate
 npm start
 ```
 
-The compatibility entry point serves the desktop's current API on port 4000. To run the new service entry points independently, start `npm run start:auth` and `npm run start:catalog` in separate terminals. Their prefixes are `/api/v1/auth` and `/api/v1/rag`. The Catalog deployment needs the project URL and public API key. It runs catalog RPCs under the user's JWT and needs no database password or Supabase service-role key.
+[Connect Cortex to your API](../README.md#connect-cloud-sync)
 
 <details>
 <summary>Configure email delivery and remote access</summary>
 
-The default console provider records a generic delivery status. Configure `EMAIL_PROVIDER=mailerlite` or the relevant Supabase email flow for delivery. Verify delivery with a test account before depending on it. Use HTTPS for remote API access and keep deployment credentials in the backend secret store.
+The default console provider records delivery status without sending email. Configure `EMAIL_PROVIDER=mailerlite` with a verified sender for app-managed email, and configure email delivery in Supabase for its authentication flows. Use HTTPS for remote access and keep server credentials in the backend environment. [Verify cloud and email flows](docs/TESTING.md)
 
 </details>
 
 ## Check the service
 
-Run this in another terminal. Replace the port if you changed `PORT`.
+Run these from a second terminal. Adjust the port if you set `PORT`.
 
 ```sh
 curl http://localhost:4000/health
+curl http://localhost:4000/ready
 ```
 
-The response includes `"status": "ok"` when Express is running. Use `/ready` to check that the API can reach Postgres. It returns HTTP 503 while the database is unavailable. The standalone Catalog process checks its schema through the Supabase Data API, which requires migration 009. Check Supabase Auth and email delivery separately using the [verification guide](docs/TESTING.md).
+| Check | What it tells you |
+| --- | --- |
+| `/health` returns **200** with status `ok` | Express is running. |
+| `/ready` returns **200** | The configured datastore answered the readiness check. |
+| `/ready` returns **503** | The process is up and the datastore check failed. Check credentials, connectivity, and the catalog migration where applicable. |
+
+## Service entry points
+
+| Process | Run from `backend/` | Default port | Use it for |
+| --- | --- | --- | --- |
+| Compatibility API | `npm start` | 4000 | Connecting the desktop to the full API |
+| Identity | `npm run start:auth` | 4001 | Running `/api/v1/auth` independently |
+| Catalog | `npm run start:catalog` | 4002 | Running `/api/v1/rag` library and stream metadata routes independently |
+
+Set `IDENTITY_PORT` or `CATALOG_PORT` to override the standalone ports. Catalog uses the caller's JWT with Supabase row-level security and checks its schema through the Supabase Data API. Apply the migrations through the [database guide](docs/DATABASE.md) before running it.
+
+<details>
+<summary>See what the cloud handles today</summary>
+
+The sync API receives encrypted notes and pages from the desktop. The catalog stores library and stream metadata. PDF files and their keyword index live on the desktop. Hosted document ingestion, OCR, and agent-generated answers are described in the [document RAG design](docs/ARCHITECTURE.md#document-rag-design).
+
+</details>
 
 ## Reference
 
-| Task | Guide |
+| I want to… | Start here |
 | --- | --- |
-| Call a route | [Cloud API](docs/API.md) |
-| Understand tokens, sync, and collaboration | [Backend architecture](docs/ARCHITECTURE.md) |
-| Apply migrations or locate a table | [Database reference](docs/DATABASE.md) |
-| Review data handling and deployment risks | [Security review](docs/SECURITY.md) |
-| Connect the desktop app | [Cortex quick start](../README.md#quick-start) |
+| Call an endpoint | [API reference](docs/API.md) |
+| Follow a request through the service | [Architecture](docs/ARCHITECTURE.md) |
+| Apply migrations or find a table | [Database reference](docs/DATABASE.md) |
+| Review data handling | [Security review](docs/SECURITY.md) |
+| Run tests and integration checks | [Verification guide](docs/TESTING.md) |
+
+[Return to Cortex](../README.md)

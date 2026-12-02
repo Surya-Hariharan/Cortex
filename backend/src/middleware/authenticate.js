@@ -1,4 +1,5 @@
 const { verifySupabaseAccessToken } = require('../utils/supabaseToken');
+const { ApiError } = require('./errorHandler');
 
 async function authenticate(req, res, next) {
     const header = req.headers.authorization || '';
@@ -10,7 +11,8 @@ async function authenticate(req, res, next) {
         const payload = await verifySupabaseAccessToken(token);
         req.user = { id: payload.sub, email: payload.email };
         req.accessToken = token;
-    } catch (_err) {
+    } catch (error) {
+        if (error instanceof ApiError) return res.status(error.status).json({ error: error.code, detail: error.message });
         return res.status(401).json({ error: 'unauthorized', detail: 'Invalid or expired access token.' });
     }
     next();

@@ -88,3 +88,16 @@ test('cloud sign-up can require email confirmation before a session exists', asy
     assert.equal(login.status, 403);
     assert.equal((await login.json()).error, 'email_not_confirmed');
 });
+
+test('cloud authentication outages do not look like invalid credentials or expired tokens', async (t) => {
+    process.env.NODE_ENV = 'test';
+    const supabase = require('../src/config/supabase');
+    const authService = require('../src/services/auth.service');
+    const failure = { error: { name: 'AuthRetryableFetchError', status: 0 } };
+    t.mock.method(supabase, 'supabaseAnon', () => ({ auth: {
+        signInWithPassword: async () => failure,
+        refreshSession: async () => failure,
+    } }));
+    await assert.rejects(authService.login({ email: 'qa@example.test', password: 'sample' }), { status: 503 });
+    await assert.rejects(authService.refresh({ refreshToken: 'sample' }), { status: 503 });
+});

@@ -19,17 +19,22 @@ function publicUser(user, fallbackFullName) {
     };
 }
 
+function assertAuthReachable(error) {
+    if (supabase.isSupabaseUnavailable(error)) {
+        throw new ApiError(503, 'auth_unavailable', 'Cloud authentication is unavailable.');
+    }
+    if (error?.status === 429) throw new ApiError(429, 'rate_limited', 'Too many attempts. Try again later.');
+}
+
 async function register({ email, password, full_name: fullName, device }) {
     const { data, error } = await supabase.supabaseAnon().auth.signUp({
         email,
         password,
         options: { data: { full_name: fullName } },
     });
+    assertAuthReachable(error);
     if (error) {
         if (error.code === 'user_already_exists') return { verificationPending: true };
-        if (error.status >= 500) {
-            throw new ApiError(503, 'auth_unavailable', 'Cloud authentication is unavailable.');
-        }
         throw new ApiError(400, 'registration_failed', 'Could not create the cloud account.');
     }
     if (!data?.session) return { verificationPending: true };
@@ -50,6 +55,7 @@ async function register({ email, password, full_name: fullName, device }) {
 
 async function login({ email, password, device }) {
     const { data, error } = await supabase.supabaseAnon().auth.signInWithPassword({ email, password });
+    assertAuthReachable(error);
     if (error?.code === 'email_not_confirmed') {
         throw new ApiError(403, 'email_not_confirmed', 'Confirm your cloud account email before signing in.');
     }
@@ -77,6 +83,7 @@ async function login({ email, password, device }) {
 
 async function refresh({ refreshToken, deviceId }) {
     const { data, error } = await supabase.supabaseAnon().auth.refreshSession({ refresh_token: refreshToken });
+    assertAuthReachable(error);
     if (error || !data?.session) throw new ApiError(401, 'invalid_token', 'Refresh token invalid or expired.');
 
     if (deviceId) await devicesRepo.touchLastSeen(deviceId, data.user.id).catch(() => {});

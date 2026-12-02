@@ -37,4 +37,8 @@ function supabaseAnon() {
     });
 }
 
-module.exports = { supabaseAdmin, supabaseAnon };
+function isSupabaseUnavailable(error) {
+    return error?.name === 'AuthRetryableFetchError' || error?.status === 0 || error?.status >= 500;
+}
+
+module.exports = { supabaseAdmin, supabaseAnon, isSupabaseUnavailable };

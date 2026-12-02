@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
-const { supabaseAnon } = require('../config/supabase');
+const supabase = require('../config/supabase');
+const { ApiError } = require('../middleware/errorHandler');
 
 async function verifySupabaseAccessToken(token) {
     const issuer = config.supabase.url && `${config.supabase.url.replace(/\/+$/, '')}/auth/v1`;
@@ -18,7 +19,9 @@ async function verifySupabaseAccessToken(token) {
         });
     }
 
-    const { data, error } = await supabaseAnon().auth.getUser(token);
+    const { data, error } = await supabase.supabaseAnon().auth.getUser(token);
+    if (supabase.isSupabaseUnavailable(error)) throw new ApiError(503, 'auth_unavailable', 'Cloud authentication is unavailable.');
+    if (error?.status === 429) throw new ApiError(429, 'rate_limited', 'Too many attempts. Try again later.');
     if (error || data?.user?.id !== payload.sub) throw new Error('Invalid Supabase session');
     return { sub: data.user.id, email: data.user.email };
 }

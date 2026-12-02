@@ -130,12 +130,9 @@ export default function AuthPortal({ onAuthSuccess }) {
     const handleContinueOffline = async () => {
         const identity = await getValidatedLocalIdentity();
         if (!identity) return;
-
-        // Restore profile from localStorage and login in OFFLINE mode
-        const rawProfile = localStorage.getItem('cortex-auth-profile');
-        const profile = rawProfile ? JSON.parse(rawProfile) : { name: identity.displayName, email: identity.email };
-        localStorage.setItem('cortex-auth-session', 'active');
-        onAuthSuccess?.(profile, 'OFFLINE');
+        switchMode('signin');
+        setSigninEmail(identity.email);
+        setSuccessMsg('Enter your local password to sign in offline.');
     };
 
     const handleContinueGuest = () => {
@@ -268,7 +265,7 @@ export default function AuthPortal({ onAuthSuccess }) {
             localStorage.setItem('cortex-auth-profile', JSON.stringify(profile));
             localStorage.setItem('cortex-auth-session', 'active');
             localStorage.setItem('cortex-auth-redirect', 'workspace');
-            onAuthSuccess?.(profile, 'ONLINE');
+            onAuthSuccess?.(profile, isOffline ? 'OFFLINE' : 'ONLINE');
         } catch (err) {
             if (err?.networkError) {
                 setError('Cannot reach the server. Please try again when connected.');
@@ -319,7 +316,7 @@ export default function AuthPortal({ onAuthSuccess }) {
                 switchMode('forgot_otp');
                 return;
             }
-            onAuthSuccess?.(profile, 'ONLINE');
+            onAuthSuccess?.(profile, isOffline ? 'OFFLINE' : 'ONLINE');
         } catch (err) {
             if (err?.networkError) {
                 setError('Cannot reach the server. Please ensure the app is fully started.');

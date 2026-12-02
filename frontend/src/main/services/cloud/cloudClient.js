@@ -11,37 +11,74 @@
  */
 
 function baseUrl() {
-    return process.env.CORTEX_CLOUD_API_URL || null;
+    return process.env.CORTEX_CLOUD_API_URL?.trim() || null;
 }
 
 function isConfigured() {
     return !!baseUrl();
 }
 
-async function request(path, { method = 'GET', body, accessToken, query } = {}) {
-    const url = baseUrl();
-    if (!url) {
+async function request(path, { method = 'GET', body, accessToken, query, timeout = 15_000 } = {}) {
+    const configured = baseUrl();
+    if (!configured) {
         throw Object.assign(new Error('Cloud sync is not configured.'), { notConfigured: true });
+    }
+    let url;
+    try {
+        const parsed = new URL(configured);
+        const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+        if (parsed.username || parsed.password || parsed.search || parsed.hash
+            || (parsed.protocol !== 'https:' && !(loopback && parsed.protocol === 'http:'))) throw new Error();
+        url = parsed.href.replace(/\/+$/, '');
+    } catch {
+        throw Object.assign(new Error('Use an HTTPS URL for the cloud API. Localhost also supports HTTP.'), { code: 'invalid_config' });
     }
 
     const qs = query
         ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString()
         : '';
 
-    const res = await fetch(`${url}${path}${qs}`, {
-        method,
-        headers: {
-            'Content-Type': 'application/json',
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        },
-        body: body ? JSON.stringify(body) : undefined,
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        throw Object.assign(new Error(data.detail || 'Cloud request failed.'), { status: res.status, data });
+    let res;
+    let data;
+    try {
+        res = await fetch(`${url}${path}${qs}`, {
+            method,
+            redirect: 'error',
+            signal: AbortSignal.timeout(timeout),
+            headers: {
+                ...(body ? { 'Content-Type': 'application/json' } : {}),
+                ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+            },
+            body: body ? JSON.stringify(body) : undefined,
+        });
+        data = await res.json().catch((error) => {
+            if (error.name === 'SyntaxError') return null;
+            throw error;
+        });
+    } catch {
+        throw Object.assign(new Error('Could not reach the Cortex cloud API.'), { code: 'unreachable', networkError: true });
     }
+    if (!res.ok) {
+        throw Object.assign(new Error(data?.detail || 'Cloud request failed.'), { status: res.status, data });
+    }
+    if (!data) throw Object.assign(new Error('The cloud API returned an unexpected response.'), { code: 'unexpected_response' });
     return data;
+}
+
+async function checkStatus() {
+    if (!isConfigured()) return { state: 'local' };
+    try {
+        const ready = await request('/ready', { timeout: 5_000 });
+        if (ready.status === 'ready' && ready.database === 'reachable') return { state: 'ready' };
+    } catch (error) {
+        if (error.code === 'invalid_config') return { state: 'invalid_config' };
+        if (error.status === 503 && error.data?.database === 'unavailable') return { state: 'database_unavailable' };
+        if (error.code === 'unreachable') return { state: 'unreachable' };
+    }
+    try {
+        if ((await request('/health', { timeout: 3_000 })).status === 'ok') return { state: 'database_unknown' };
+    } catch { /* No recognizable Cortex health endpoint. */ }
+    return { state: 'unreachable' };
 }
 
 // ── Auth ─────────────────────────────────────────────────────────────────
@@ -253,6 +290,7 @@ function markAllNotificationsRead(accessToken) {
 }
 
 module.exports = {
+    checkStatus,
     isConfigured,
     register,
     login,

@@ -25,6 +25,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     deletePage: (id) => ipcRenderer.invoke('delete-page', id),
     // ── Backend status ────────────────────────────────────────────────────────
     backendReady: () => ipcRenderer.invoke('backend-ready'),
+    cloudApiStatus: () => ipcRenderer.invoke('cloud-api-status'),
+    desktopStartup: () => ipcRenderer.invoke('desktop-startup'),
+    restartDesktop: () => ipcRenderer.invoke('restart-desktop'),
     getOfflineEngineStatus: () => ipcRenderer.invoke('get-offline-engine-status'),
     onOfflineEngineReady: (cb) => {
         ipcRenderer.on('offline-engine-ready', (_e, status) => cb(status));

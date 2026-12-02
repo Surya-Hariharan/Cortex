@@ -3,8 +3,7 @@ const { asyncHandler } = require('../utils/asyncHandler');
 
 const register = asyncHandler(async (req, res) => {
     const result = await authService.register(req.body);
-    await authService.requestEmailVerification(result.user.id, result.user.email);
-    res.status(201).json(result);
+    res.status(result.verificationPending ? 202 : 201).json(result);
 });
 
 const login = asyncHandler(async (req, res) => {

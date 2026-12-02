@@ -10,13 +10,18 @@ function getPool() {
         if (!config.databaseUrl) {
             throw new Error('[db] DATABASE_URL is not configured.');
         }
-        pool = new Pool({ connectionString: config.databaseUrl });
+        pool = new Pool({ connectionString: config.databaseUrl, connectionTimeoutMillis: 2_000 });
     }
     return pool;
 }
 
 function query(text, params) {
     return getPool().query(text, params);
+}
+
+async function databaseReady() {
+    await getPool().query({ text: 'SELECT 1', query_timeout: 2_000 });
+    return true;
 }
 
 async function withTransaction(fn) {
@@ -34,4 +39,4 @@ async function withTransaction(fn) {
     }
 }
 
-module.exports = { getPool, query, withTransaction };
+module.exports = { getPool, query, withTransaction, databaseReady };

@@ -254,6 +254,10 @@ class DatabaseWrapper {
         return this.db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     }
 
+    getUserById(id) {
+        return this.db.prepare('SELECT id, email, full_name FROM users WHERE id = ?').get(id);
+    }
+
     getAllEmbeddings() {
         const rows = this.db.prepare(`
       SELECT e.id, e.doc_id, e.vector, d.title, d.subject, d.content, d.chunk_index
@@ -357,7 +361,7 @@ class DatabaseWrapper {
         const stmt = this.db.prepare(
             'UPDATE workspace_pages SET title = ?, content = ?, updated_at = CURRENT_TIMESTAMP, dirty = 1 WHERE id = ?'
         );
-        stmt.run(title, encryptText(content), id);
+        return stmt.run(title, encryptText(content), id).changes > 0;
     }
 
     getPage(id) {

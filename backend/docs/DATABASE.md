@@ -24,6 +24,7 @@ The runner applies files in filename order, logs applied files in `schema_migrat
 | [006](../src/db/migrations/006_backup.sql) | Backup cursors, counts, and restore status |
 | [007](../src/db/migrations/007_activity_logs.sql) | Account and sync audit events |
 | [008](../src/db/migrations/008_rag_catalog.sql) | RAG libraries, memberships, stream constraints, and caller-scoped catalog RPCs |
+| [009](../src/db/migrations/009_catalog_readiness.sql) | Boolean catalog schema readiness probe for the standalone service |
 
 ## Data and access
 

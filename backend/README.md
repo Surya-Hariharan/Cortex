@@ -40,7 +40,7 @@ Run this in another terminal. Replace the port if you changed `PORT`.
 curl http://localhost:4000/health
 ```
 
-The response includes `"status": "ok"` when Express is running. Check migrations, Supabase Auth, and email delivery separately using the [verification guide](docs/TESTING.md).
+The response includes `"status": "ok"` when Express is running. Use `/ready` to check that the API can reach Postgres. It returns HTTP 503 while the database is unavailable. The standalone Catalog process checks its schema through the Supabase Data API, which requires migration 009. Check Supabase Auth and email delivery separately using the [verification guide](docs/TESTING.md).
 
 ## Reference
 

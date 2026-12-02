@@ -24,7 +24,7 @@ Application errors typically use `{ error, detail }`. The general rate limiter c
 
 | Method and route | Input or behavior |
 | --- | --- |
-| `POST /auth/register` | Public. `{ email, password, full_name, device }`. Creates a cloud account and requests verification. |
+| `POST /auth/register` | Public. `{ email, password, full_name, device }`. Returns 202 and `{ verificationPending: true }` when Supabase requires email confirmation. Returns 201 with the session when sign-up completes immediately. |
 | `POST /auth/login` | Public. `{ email, password, device }`. Returns the user, device and session tokens. |
 | `POST /auth/refresh` | Public. `{ refreshToken, deviceId? }`. Returns rotated tokens. |
 | `POST /auth/logout` and `POST /auth/logout-all` | Sign out one or all cloud sessions. |

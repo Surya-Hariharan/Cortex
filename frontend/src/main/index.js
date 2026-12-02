@@ -130,7 +130,9 @@ function readSession() {
     const record = readSessionRecord();
     if (!record) return null;
     const { localOwnerId, ...profile } = record;
-    return profile;
+    const user = Number.isSafeInteger(localOwnerId) && getDatabase()?.getUserById(localOwnerId);
+    if (user) return { ...profile, guest: false, ...user };
+    return profile.guest === true ? profile : null;
 }
 function writeSession(profile, localOwnerId = readSessionRecord()?.localOwnerId) {
     fs.writeFileSync(sessionFilePath(), JSON.stringify({ ...profile, localOwnerId }));
@@ -161,6 +163,7 @@ let mainWindow;
 let embeddingsEngine;
 let peerDiscovery;
 let offlineEngineReady = false;
+let localStorageReady = false;
 
 // ── Window ───────────────────────────────────────────────────────────────────
 function createWindow() {
@@ -318,11 +321,27 @@ function registerIpcHandlers() {
 
     // ── Session management ─────────────────────────────────────────────
     ipcMain.handle('save-session', (_e, profile) => {
-        try { writeSession(profile); return { success: true }; }
+        try {
+            if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return { success: false };
+            const session = readSession();
+            if (session && !session.guest && profile.email === session.email && profile.guest !== true) {
+                writeSession({ ...profile, email: session.email });
+            } else if (profile.guest === true && (!session || session.guest)) {
+                writeSession({ ...profile, guest: true }, null);
+            } else {
+                return { success: false };
+            }
+            return { success: true };
+        }
         catch (err) { return { success: false, error: err.message }; }
     });
 
     ipcMain.handle('get-session', () => readSession());
+    ipcMain.handle('desktop-startup', () => ({ storageReady: localStorageReady, profile: localStorageReady ? readSession() : null }));
+    ipcMain.handle('restart-desktop', () => {
+        app.relaunch();
+        app.quit();
+    });
 
     ipcMain.on('logout', () => {
         deleteSession();
@@ -336,8 +355,14 @@ function registerIpcHandlers() {
     // ── Local Auth API ──────────────────────────────────────────────────────────
     ipcMain.handle('auth-register', async (_e, body) => {
         try {
-            const { email, password, full_name } = body;
+            const { email, password, full_name } = body ?? {};
+            if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+                || typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72
+                || typeof full_name !== 'string' || !full_name.trim() || full_name.length > 80) {
+                return { status: 400, data: { detail: 'Enter a valid name, email and password of 8 characters to 72 bytes.' } };
+            }
             const db = getDatabase();
+            if (!localStorageReady || !db) return { status: 503, data: { detail: 'Local storage is unavailable.' } };
             const existing = db.getUserByEmail(email);
             if (existing) {
                 return { status: 400, data: { detail: 'Email already registered.' } };
@@ -348,9 +373,7 @@ function registerIpcHandlers() {
             return {
                 status: 200,
                 data: {
-                    user: { email, full_name },
-                    accessToken: 'local-access-token',
-                    refreshToken: 'local-refresh-token'
+                    user: { id: userId, email, full_name },
                 }
             };
         } catch (error) {
@@ -361,23 +384,25 @@ function registerIpcHandlers() {
 
     ipcMain.handle('auth-login', async (_e, body) => {
         try {
-            const { email, password } = body;
+            const { email, password } = body ?? {};
+            if (typeof email !== 'string' || email.length > 254 || typeof password !== 'string' || !password || password.length > 512) {
+                return { status: 400, data: { detail: 'Enter an email and password.' } };
+            }
             const db = getDatabase();
+            if (!localStorageReady || !db) return { status: 503, data: { detail: 'Local storage is unavailable.' } };
             const user = db.getUserByEmail(email);
             if (!user) {
-                return { status: 400, data: { detail: 'Invalid credentials.' } };
+                return { status: 401, data: { detail: 'Invalid credentials.' } };
             }
             const match = await bcrypt.compare(password, user.password_hash);
             if (!match) {
-                return { status: 400, data: { detail: 'Invalid credentials.' } };
+                return { status: 401, data: { detail: 'Invalid credentials.' } };
             }
             writeSession({ email: user.email, full_name: user.full_name }, user.id);
             return {
                 status: 200,
                 data: {
-                    user: { email: user.email, full_name: user.full_name },
-                    accessToken: 'local-access-token',
-                    refreshToken: 'local-refresh-token'
+                    user: { id: user.id, email: user.email, full_name: user.full_name },
                 }
             };
         } catch (error) {
@@ -444,6 +469,7 @@ function registerIpcHandlers() {
         if (!cloudClient.isConfigured()) return { success: false, notConfigured: true, error: 'Cloud sync is not configured.' };
         try {
             const result = await cloudClient.register({ email, password, full_name, device: { ...device, publicKey: deviceKeys.getPublicKey() } });
+            if (result.verificationPending) return { success: true, verificationPending: true };
             saveCloudSession(result);
             await syncEngine.ensureDeviceEnrolled(result.device);
             return { success: true, user: result.user };
@@ -677,9 +703,8 @@ function registerIpcHandlers() {
     });
 
     // ── Backend status ──────────────────────────────────────────────────────
-    ipcMain.handle('backend-ready', async () => {
-        return false;
-    });
+    ipcMain.handle('backend-ready', async () => (await cloudClient.checkStatus()).state === 'ready');
+    ipcMain.handle('cloud-api-status', () => cloudClient.checkStatus());
 
     ipcMain.handle('get-offline-engine-status', () => offlineEngineReady);
 
@@ -741,35 +766,43 @@ function registerIpcHandlers() {
     // ── Workspace Pages ──────────────────────────────────────────────────────
     ipcMain.handle('create-page', (_event, id, title, content, parentId) => {
         try {
-            getDatabase()?.createPage(id, title, content, parentId);
+            const db = getDatabase();
+            if (!db) return { error: 'Local workspace storage is unavailable.' };
+            db.createPage(id, title, content, parentId);
             return { success: true };
         } catch (e) { return { error: e.message }; }
     });
 
     ipcMain.handle('update-page', (_event, id, title, content) => {
         try {
-            getDatabase()?.updatePage(id, title, content);
+            const db = getDatabase();
+            if (!db) return { error: 'Local workspace storage is unavailable.' };
+            if (!db.updatePage(id, title, content)) return { error: 'Page not found.' };
             return { success: true };
         } catch (e) { return { error: e.message }; }
     });
 
     ipcMain.handle('get-page', (_event, id) => {
         try {
-            const page = getDatabase()?.getPage(id);
-            return { success: true, page };
+            const db = getDatabase();
+            if (!db) return { error: 'Local workspace storage is unavailable.' };
+            return { success: true, page: db.getPage(id) ?? null };
         } catch (e) { return { error: e.message }; }
     });
 
     ipcMain.handle('get-pages', () => {
         try {
-            const pages = getDatabase()?.getPages() ?? [];
-            return { success: true, pages };
+            const db = getDatabase();
+            if (!db) return { error: 'Local workspace storage is unavailable.' };
+            return { success: true, pages: db.getPages() };
         } catch (e) { return { error: e.message }; }
     });
 
     ipcMain.handle('delete-page', (_event, id) => {
         try {
-            getDatabase()?.deletePage(id);
+            const db = getDatabase();
+            if (!db) return { error: 'Local workspace storage is unavailable.' };
+            db.deletePage(id);
             return { success: true };
         } catch (e) { return { error: e.message }; }
     });
@@ -791,12 +824,9 @@ app.disableHardwareAcceleration();
 
 app.whenReady().then(() => {
     registerIpcHandlers();
-    const storageReady = initializeLocalStorage();
+    localStorageReady = initializeLocalStorage();
     createWindow();
-    if (storageReady) void initializeEmbeddings();
-
-    // Backend connectivity intentionally disabled during redesign.
-    mainWindow?.webContents.send('backend-status', { ready: false });
+    if (localStorageReady) void initializeEmbeddings();
 
     // Start 10-second internet connectivity checks
     startInternetChecks();

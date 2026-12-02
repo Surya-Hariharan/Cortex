@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { FileText, Plus, Trash2, Hash } from 'lucide-react';
 import { workspacePages } from '../../services/api.js';
 import CortexEditor from '../editor/CortexEditor';
+import PageState from '../layout/PageState';
 
 function generateId() {
     return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
@@ -11,42 +12,49 @@ export default function Workspace({ onToast }) {
     const [pages, setPages] = useState([]);
     const [selectedPageId, setSelectedPageId] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [editorContent, setEditorContent] = useState(null);
+    const [listFailed, setListFailed] = useState(false);
+    const [pageState, setPageState] = useState(null);
+    const [pageAttempt, setPageAttempt] = useState(0);
 
     const loadPages = useCallback(async () => {
+        setLoading(true);
+        setListFailed(false);
         try {
             const res = await workspacePages.list();
             setPages(res);
-            if (!selectedPageId && res.length > 0) {
-                handleSelectPage(res[0].id);
-            }
-        } catch (err) {
-            onToast?.(`Failed to load pages: ${err.message}`, 'error');
+            setSelectedPageId((current) => current ?? res[0]?.id ?? null);
+        } catch {
+            setListFailed(true);
         } finally {
             setLoading(false);
         }
-    }, [selectedPageId, onToast]);
+    }, []);
 
     useEffect(() => {
         loadPages();
     }, [loadPages]);
 
-    const handleSelectPage = async (id) => {
-        setSelectedPageId(id);
-        try {
-            const page = await workspacePages.get(id);
-            setEditorContent(page ? JSON.parse(page.content || '{}') : {});
-        } catch {
-            onToast?.('Failed to load page content', 'error');
-        }
-    };
+    useEffect(() => {
+        if (!selectedPageId) return;
+        let current = true;
+        setPageState({ id: selectedPageId, status: 'loading' });
+        workspacePages.get(selectedPageId).then((page) => {
+            if (!current) return;
+            setPageState(page
+                ? { id: selectedPageId, status: 'ready', content: JSON.parse(page.content || '{}') }
+                : { id: selectedPageId, status: 'missing' });
+        }).catch(() => {
+            if (current) setPageState({ id: selectedPageId, status: 'unavailable' });
+        });
+        return () => { current = false; };
+    }, [selectedPageId, pageAttempt]);
 
     const handleCreatePage = async () => {
         const id = generateId();
         try {
             await workspacePages.create(id, 'Untitled Page', '{}');
+            setSelectedPageId(id);
             await loadPages();
-            handleSelectPage(id);
         } catch {
             onToast?.('Failed to create page', 'error');
         }
@@ -56,10 +64,7 @@ export default function Workspace({ onToast }) {
         e.stopPropagation();
         try {
             await workspacePages.delete(id);
-            if (selectedPageId === id) {
-                setSelectedPageId(null);
-                setEditorContent(null);
-            }
+            setSelectedPageId((current) => current === id ? null : current);
             await loadPages();
         } catch {
             onToast?.('Failed to delete page', 'error');
@@ -68,8 +73,6 @@ export default function Workspace({ onToast }) {
 
     const handleEditorChange = async (json) => {
         if (!selectedPageId) return;
-        setEditorContent(json);
-        
         // Extract title from the first heading, or fallback to 'Untitled Page'
         let title = 'Untitled Page';
         if (json && json.content && json.content.length > 0) {
@@ -83,7 +86,7 @@ export default function Workspace({ onToast }) {
             await workspacePages.update(selectedPageId, title, JSON.stringify(json));
             setPages(prev => prev.map(p => p.id === selectedPageId ? { ...p, title } : p));
         } catch (err) {
-            console.error('Failed to save page:', err);
+            onToast?.(`Failed to save page: ${err.message}`, 'error');
         }
     };
 
@@ -109,7 +112,12 @@ export default function Workspace({ onToast }) {
 
                 <div className="flex-1 overflow-y-auto p-2.5 space-y-1 custom-scrollbar">
                     {loading ? (
-                        <div className="px-3 py-2 text-xs font-medium text-slate-400 dark:text-dark-500">Loading pages…</div>
+                        <div role="status" className="px-3 py-2 text-xs font-medium text-slate-400 dark:text-dark-500">Loading pages…</div>
+                    ) : listFailed ? (
+                        <div className="space-y-2 px-3 py-2 text-xs">
+                            <p>Could not load pages.</p>
+                            <button type="button" className="text-synapse-600 underline" onClick={loadPages}>Try again</button>
+                        </div>
                     ) : pages.length === 0 ? (
                         <div className="px-3 py-6 text-center">
                             <p className="text-xs font-medium text-slate-400 dark:text-dark-500 mb-3">No pages yet</p>
@@ -135,7 +143,7 @@ export default function Workspace({ onToast }) {
                                 >
                                     <button
                                         type="button"
-                                        onClick={() => handleSelectPage(page.id)}
+                                        onClick={() => setSelectedPageId(page.id)}
                                         className="flex-1 min-w-0 h-full flex items-center gap-2.5 px-1 text-left text-[13px] font-medium"
                                     >
                                         <FileText size={14} className={`shrink-0 ${isActive ? 'text-synapse-500 dark:text-synapse-400' : 'text-slate-400 dark:text-dark-500'}`} />
@@ -158,12 +166,22 @@ export default function Workspace({ onToast }) {
 
             {/* Editor Area */}
             <main className="flex-1 overflow-hidden bg-white dark:bg-dark-950 relative flex flex-col min-w-0">
-                {selectedPageId && editorContent !== null ? (
+                {selectedPageId && (pageState?.id !== selectedPageId || pageState.status === 'loading') ? (
+                    <PageState title="Loading workspace page…" loading />
+                ) : selectedPageId && pageState?.status === 'missing' ? (
+                    <PageState title="Page not found" detail="This page may have been deleted."
+                        actionLabel="Back to pages" onAction={() => { setSelectedPageId(null); loadPages(); }} />
+                ) : selectedPageId && pageState?.status === 'unavailable' ? (
+                    <PageState title="Could not open this page" actionLabel="Try again"
+                        onAction={() => setPageAttempt((attempt) => attempt + 1)} />
+                ) : selectedPageId && pageState?.status === 'ready' ? (
                     <CortexEditor
                         key={selectedPageId} // forces remount for new initialContent
-                        initialContent={editorContent}
+                        initialContent={pageState.content}
                         onChange={handleEditorChange}
                     />
+                ) : loading ? <PageState title="Loading workspace…" loading /> : listFailed ? (
+                    <PageState title="Could not load the workspace" actionLabel="Try again" onAction={loadPages} />
                 ) : (
                     <div className="flex-1 flex flex-col items-center justify-center px-6 py-12 text-center">
                         <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-dark-800 flex items-center justify-center text-slate-400 dark:text-dark-500 mb-3.5">

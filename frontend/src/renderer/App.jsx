@@ -20,7 +20,8 @@ const CreateProjectModal  = lazy(() => import('./components/layout/CreateProject
 // Layout primitives used on every render stay eagerly loaded
 import WindowControls from './components/layout/WindowControls';
 import Toast from './components/layout/Toast';
-import { backendStatus, projects as projectsApi, getUserId } from './services/api.js';
+import PageState from './components/layout/PageState';
+import { projects as projectsApi, getUserId } from './services/api.js';
 import { wasStorageHintShown, markStorageHintShown } from './services/offline/offlineIdentity.js';
 import { ensureDeviceProfile } from './services/system/deviceCapability.js';
 import { Search, FileText, Plus, PanelLeftClose, PanelLeft, Monitor, MoreHorizontal, Trash2, Edit, Copy, Folder, FolderPlus, Home, Users, X, Wifi, WifiOff, Info, Loader2 } from 'lucide-react';
@@ -32,16 +33,22 @@ const TABS = [
     { id: 'workspace', label: 'Workspace', icon: <FileText size={16} /> },
     { id: 'campus', label: 'Community', icon: <Users size={16} /> },
 ];
+const pageIds = new Set([...TABS.map(({ id }) => id), 'activity', 'ai-engine', 'project']);
+const cloudLabels = {
+    checking: 'Checking cloud',
+    ready: 'Cloud connected',
+    local: 'Local only',
+    invalid_config: 'Check cloud URL',
+    unreachable: 'Cloud unavailable',
+    database_unavailable: 'Cloud database unavailable',
+    database_unknown: 'Cloud database unverified',
+};
 
 // React.lazy components are already deferred; memo wrapping is applied inside each module.
 // PageShell wraps any lazy page with a minimal inline fallback.
 function PageShell({ children }) {
     return (
-        <Suspense fallback={
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#6B7280' }}>
-                <span>Loading…</span>
-            </div>
-        }>
+        <Suspense fallback={<PageState title="Loading page…" loading />}>
             {children}
         </Suspense>
     );
@@ -49,16 +56,13 @@ function PageShell({ children }) {
 
 export default function App() {
     const {
-        isAuthenticated, username, setUsername, theme, setTheme,
+        isAuthenticated, startupState, cloudStatus, username, setUsername, theme, setTheme,
         appMode, toast, setToast, showToast,
         userStream, setUserStream, login, logout, offlineEngineReady
     } = useCore();
 
     const [activeTab, setActiveTab] = useState('knowledge');
     const [perfProvider, setPerfProvider] = useState('cpu');
-
-    // 'checking' | 'online' | 'offline'
-    const [connStatus, setConnStatus] = useState('checking');
 
     // New UI states
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -169,17 +173,6 @@ export default function App() {
         window.addEventListener('click', handleClick);
         return () => window.removeEventListener('click', handleClick);
     }, [contextMenu.visible]);
-
-    // Connectivity status: do an immediate check on mount, then track changes
-    useEffect(() => {
-        // First real check - resolves 'checking' state regardless of cached value
-        backendStatus.check().then(online => setConnStatus(online ? 'online' : 'offline'));
-        // Subscribe to all future status flips
-        const unsub = backendStatus.subscribe(online =>
-            setConnStatus(online ? 'online' : 'offline')
-        );
-        return () => unsub();
-    }, []);
 
     // Storage awareness banner - show once per install after login
     useEffect(() => {
@@ -321,6 +314,18 @@ export default function App() {
             setCurrentChatKey(k => k + 1);
         }
     };
+
+    if (startupState !== 'ready') {
+        return (
+            <div className="h-screen bg-white dark:bg-dark-950">
+                <div className="absolute right-0 top-0"><WindowControls /></div>
+                {startupState === 'loading'
+                    ? <PageState title="Opening Cortex…" loading />
+                    : <PageState title="Local storage is unavailable" detail="Restart Cortex to check your local database again."
+                        actionLabel="Restart Cortex" onAction={() => window.electronAPI?.restartDesktop?.()} />}
+            </div>
+        );
+    }
 
     if (!isAuthenticated) {
         return (
@@ -640,8 +645,11 @@ export default function App() {
                                         onDeleteProject={handleDeleteProject}
                                     />
                                 </PageShell>
-                            ) : null;
+                            ) : <PageState title="Project unavailable" detail="This project may have been removed."
+                                actionLabel="Back to dashboard" onAction={() => setActiveTab('home')} />;
                         })()}
+                        {!pageIds.has(activeTab) && <PageState title="Page not found" detail="This location is unavailable."
+                            actionLabel="Back to dashboard" onAction={() => setActiveTab('home')} />}
                     </main>
 
                     {/* ── Context Menu ────────────────────────────────────────────── */}
@@ -721,29 +729,11 @@ export default function App() {
 
                 {/* ── Window Controls + Connectivity (fixed top-right) ───────────── */}
                 <div className="fixed top-0 right-0 z-[9999] flex items-center">
-                    {/* Connectivity status chip */}
-                    <div className="flex items-center h-8 pr-2" style={{ WebkitAppRegion: 'no-drag' }}>
-                        {connStatus === 'online' && (
-                            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700/60 mr-2 shadow-sm">
-                                <div className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0 shadow-[0_0_4px_rgba(16,185,129,0.6)]" />
-                                <Wifi size={13} className="text-emerald-500 flex-shrink-0" />
-                                <span className="text-[12px] font-bold text-emerald-600 dark:text-emerald-400 leading-none">Connected</span>
-                            </div>
-                        )}
-                        {connStatus === 'offline' && (
-                            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700/60 mr-2 shadow-sm">
-                                <div className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0 shadow-[0_0_4px_rgba(239,68,68,0.6)]" />
-                                <WifiOff size={13} className="text-red-500 flex-shrink-0" />
-                                <span className="text-[12px] font-bold text-red-600 dark:text-red-400 leading-none">Offline</span>
-                            </div>
-                        )}
-                        {connStatus === 'checking' && (
-                            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700/60 mr-2 shadow-sm animate-pulse">
-                                <div className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
-                                <Wifi size={13} className="text-amber-500 flex-shrink-0" />
-                                <span className="text-[12px] font-bold text-amber-600 dark:text-amber-400 leading-none">Connecting</span>
-                            </div>
-                        )}
+                    <div role="status" className="mr-3 flex h-8 items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-dark-300" style={{ WebkitAppRegion: 'no-drag' }}>
+                        {cloudStatus === 'ready' ? <Wifi size={13} className="text-emerald-500" aria-hidden="true" />
+                            : cloudStatus === 'checking' ? <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                            : <WifiOff size={13} aria-hidden="true" />}
+                        {cloudLabels[cloudStatus]}
                     </div>
                     <WindowControls />
                 </div>

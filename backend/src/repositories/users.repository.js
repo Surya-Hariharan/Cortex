@@ -37,6 +37,11 @@ async function upsertProfile(userId, { avatarUrl, displayName, preferences } = {
     return rows[0];
 }
 
+async function ensureProfile(userId, displayName) {
+    await query(`INSERT INTO user_profiles (user_id, display_name)
+        VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING`, [userId, displayName ?? null]);
+}
+
 async function getSubscription(userId) {
     const profile = await getProfile(userId);
     return {
@@ -46,4 +51,4 @@ async function getSubscription(userId) {
     };
 }
 
-module.exports = { findByEmail, getProfile, upsertProfile, getSubscription };
+module.exports = { findByEmail, getProfile, upsertProfile, ensureProfile, getSubscription };

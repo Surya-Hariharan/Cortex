@@ -9,7 +9,8 @@ export const useCore = () => useContext(CoreContext);
 
 export const CoreProvider = ({ children }) => {
     // ── Auth State ───────────────────────────────────────────────────────────
-    const [isAuthenticated, setIsAuthenticated] = useState(() => localStorage.getItem('cortex-auth-session') === 'active');
+    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [startupState, setStartupState] = useState('loading');
     const [username, setUsername] = useState(() => {
         try {
             const savedProfile = localStorage.getItem('cortex-auth-profile');
@@ -25,7 +26,7 @@ export const CoreProvider = ({ children }) => {
     const [theme, setTheme] = useState(() => localStorage.getItem('cortex-theme') || 'system');
 
     // ── Connectivity State ───────────────────────────────────────────────────
-    const [isOnline, setIsOnline] = useState(true);
+    const [cloudStatus, setCloudStatus] = useState('checking');
     // navigator.onLine is unreliable in Electron (file:// renderer always returns false).
     // We keep it only to detect genuine network-loss events via the online/offline DOM events.
     const [isNetworkOnline, setIsNetworkOnline] = useState(
@@ -99,70 +100,52 @@ export const CoreProvider = ({ children }) => {
         setToast({ message, type, id: Date.now() });
     }, []);
 
-    // Sync with main-process session
     useEffect(() => {
-        if (isAuthenticated) return;
-        window.electronAPI?.getSession?.().then((profile) => {
+        let current = true;
+        async function restoreSession() {
+            const startup = await window.electronAPI?.desktopStartup?.() ?? { storageReady: true, profile: null };
+            if (!current) return;
+            const { profile, storageReady } = startup;
             if (profile) {
                 localStorage.setItem('cortex-auth-session', 'active');
                 localStorage.setItem('cortex-auth-profile', JSON.stringify(profile));
-                if (profile.name) setUsername(profile.name);
+                setUsername(profile.name || profile.full_name || null);
+                if (profile.guest) setAppMode('OFFLINE');
                 setIsAuthenticated(true);
+            } else {
+                localStorage.removeItem('cortex-auth-session');
+                localStorage.removeItem('cortex-auth-profile');
+                setUsername(null);
             }
-        }).catch(() => { });
-    }, [isAuthenticated]);
+            setStartupState(storageReady ? 'ready' : 'unavailable');
+        }
+        restoreSession().catch(() => { if (current) setStartupState('unavailable'); });
+        return () => { current = false; };
+    }, []);
 
     // Backend health polling
     useEffect(() => {
-        const unsub = backendStatus.subscribe(v => setIsOnline(v));
-
-        // Do immediate check first, then set up delayed check as backup
-        const immediateCheck = () => {
-            backendStatus.check().then(v => {
-                setIsOnline(v);
-                if (v) {
-                    console.log('[Cortex] Backend connectivity established');
-                }
-            }).catch(() => {
-                setIsOnline(false);
-            });
+        let current = true;
+        const check = async () => {
+            const status = await backendStatus.check();
+            if (current) setCloudStatus(status.state);
         };
-
-        // Check immediately on mount
-        immediateCheck();
-
-        // Backup delayed check (in case backend is still starting)
-        const initialCheck = setTimeout(immediateCheck, 2000);
-
-        // Regular health polling - more frequent to catch issues quickly
-        const healthPoll = setInterval(() => backendStatus.check(), 10000);
-
-        // React immediately when Electron's main process confirms backend is up
-        // (fires once after waitForBackend() resolves in main.js).
-        const unsubElectron = window.electronAPI?.onBackendStatus?.(({ ready }) => {
-            console.log('[Cortex] Electron backend status:', ready);
-            setIsOnline(ready);
-            if (ready) backendStatus._set(true);
-        });
-
+        check();
+        const healthPoll = setInterval(check, 10000);
         const handleOnline = () => {
-            console.log('[Cortex] Network online');
             setIsNetworkOnline(true);
-            // Recheck backend when network comes back online
-            setTimeout(immediateCheck, 500);
+            check();
         };
         const handleOffline = () => {
-            console.log('[Cortex] Network offline');
             setIsNetworkOnline(false);
+            check();
         };
         window.addEventListener('online', handleOnline);
         window.addEventListener('offline', handleOffline);
 
         return () => {
-            unsub();
-            clearTimeout(initialCheck);
+            current = false;
             clearInterval(healthPoll);
-            unsubElectron?.();
             window.removeEventListener('online', handleOnline);
             window.removeEventListener('offline', handleOffline);
         };
@@ -181,11 +164,6 @@ export const CoreProvider = ({ children }) => {
         });
         return () => unsubInternet?.();
     }, []);
-
-    // Auto-switch backend mode when real internet connectivity changes
-    useEffect(() => {
-        systemApi.health().catch(() => { });
-    }, [isInternetOnline]);
 
     // Theme injection
     useEffect(() => {
@@ -224,6 +202,7 @@ export const CoreProvider = ({ children }) => {
         localStorage.removeItem('cortex-auth-profile');
         clearLocalIdentity();
         setAppMode('ONLINE');
+        setIsAuthenticated(false);
         window.electronAPI?.logout?.();
     };
 
@@ -237,10 +216,10 @@ export const CoreProvider = ({ children }) => {
     };
 
     const value = {
-        isAuthenticated,
+        isAuthenticated, startupState, cloudStatus,
         username, setUsername,
         theme, setTheme,
-        isOnline,
+        isOnline: cloudStatus === 'ready',
         isNetworkOnline,
         isInternetOnline,
         offlineEngineReady,

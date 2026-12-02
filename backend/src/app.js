@@ -4,9 +4,10 @@ const cors = require('cors');
 const config = require('./config');
 const { apiLimiter } = require('./middleware/rateLimit');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const { databaseReady } = require('./db/pool');
 
 // Tests and the server entry point can each start their own app instance.
-function createApp(mountRoutes = (app) => app.use('/api/v1', require('./routes'))) {
+function createApp(mountRoutes = (app) => app.use('/api/v1', require('./routes')), checkDatabase = databaseReady) {
     const app = express();
 
     app.disable('x-powered-by');
@@ -21,6 +22,14 @@ function createApp(mountRoutes = (app) => app.use('/api/v1', require('./routes')
 
     app.get('/health', (req, res) => {
         res.status(200).json({ status: 'ok', env: config.env });
+    });
+
+    app.get('/ready', async (_req, res) => {
+        const ready = await Promise.resolve().then(checkDatabase).catch(() => false);
+        res.set('Cache-Control', 'no-store').status(ready ? 200 : 503).json({
+            status: ready ? 'ready' : 'unavailable',
+            database: ready ? 'reachable' : 'unavailable',
+        });
     });
 
     mountRoutes(app);

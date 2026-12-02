@@ -8,24 +8,28 @@ export function getUserId() {
     }
 }
 
+let statusRequest;
 export const backendStatus = {
-    online: true,
-    _listeners: new Set(),
-    subscribe(fn) {
-        this._listeners.add(fn);
-        return () => this._listeners.delete(fn);
-    },
-    async check() {
-        return true;
+    check() {
+        statusRequest ??= Promise.resolve()
+            .then(() => window.electronAPI?.cloudApiStatus?.() ?? { state: 'local' })
+            .catch(() => ({ state: 'unreachable' }))
+            .finally(() => { statusRequest = undefined; });
+        return statusRequest;
     },
 };
 
 export const system = {
-    health: () => Promise.resolve({ status: 'ok' }),
+    async health() {
+        const { state } = await backendStatus.check();
+        return { status: state === 'ready' ? 'ok' : state };
+    },
 };
 
 async function localAuth(method, payload) {
-    const response = await window.electronAPI[method](payload);
+    const invoke = window.electronAPI?.[method];
+    if (!invoke) throw new Error('Open the Cortex desktop app to sign in.');
+    const response = await invoke(payload);
     if (response.status !== 200) throw { data: response.data };
     return response.data;
 }

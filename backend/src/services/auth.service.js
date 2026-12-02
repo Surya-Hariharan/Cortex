@@ -20,27 +20,20 @@ function publicUser(user, fallbackFullName) {
 }
 
 async function register({ email, password, full_name: fullName, device }) {
-    const admin = supabase.supabaseAdmin();
-    const { data: created, error: createErr } = await admin.auth.admin.createUser({
+    const { data, error } = await supabase.supabaseAnon().auth.signUp({
         email,
         password,
-        user_metadata: { full_name: fullName },
-        email_confirm: false,
+        options: { data: { full_name: fullName } },
     });
-    if (createErr) {
-        if (/already registered|already exists/i.test(createErr.message || '')) {
-            throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
+    if (error) {
+        if (error.code === 'user_already_exists') return { verificationPending: true };
+        if (error.status >= 500) {
+            throw new ApiError(503, 'auth_unavailable', 'Cloud authentication is unavailable.');
         }
-        throw new ApiError(400, 'registration_failed', createErr.message || 'Could not create account.');
+        throw new ApiError(400, 'registration_failed', 'Could not create the cloud account.');
     }
-    const user = created.user;
-
-    // admin.createUser doesn't return a session - sign in immediately so
-    // registration also logs the user in, matching the old behaviour.
-    const { data: signedIn, error: signInErr } = await supabase.supabaseAnon().auth.signInWithPassword({ email, password });
-    if (signInErr || !signedIn?.session) {
-        throw new ApiError(500, 'registration_failed', 'Account created but automatic sign-in failed. Please log in.');
-    }
+    if (!data?.session) return { verificationPending: true };
+    const { user, session } = data;
 
     const deviceRow = await devicesRepo.upsertDevice({ userId: user.id, ...device });
     await usersRepo.upsertProfile(user.id, { displayName: fullName });
@@ -50,17 +43,21 @@ async function register({ email, password, full_name: fullName, device }) {
     return {
         user: publicUser(user, fullName),
         device: deviceRow,
-        accessToken: signedIn.session.access_token,
-        refreshToken: signedIn.session.refresh_token,
+        accessToken: session.access_token,
+        refreshToken: session.refresh_token,
     };
 }
 
 async function login({ email, password, device }) {
     const { data, error } = await supabase.supabaseAnon().auth.signInWithPassword({ email, password });
+    if (error?.code === 'email_not_confirmed') {
+        throw new ApiError(403, 'email_not_confirmed', 'Confirm your cloud account email before signing in.');
+    }
     if (error || !data?.session) throw new ApiError(401, 'invalid_credentials', 'Invalid email or password.');
 
     const isNewDevice = !(await devicesRepo.findByFingerprint(data.user.id, device.fingerprint));
     const deviceRow = await devicesRepo.upsertDevice({ userId: data.user.id, ...device });
+    await usersRepo.ensureProfile(data.user.id, data.user.user_metadata?.full_name);
     await activityLog.record(data.user.id, 'login', { resourceType: 'device', resourceId: deviceRow.id });
 
     // Best-effort - email.service.js never throws, so a flaky email provider

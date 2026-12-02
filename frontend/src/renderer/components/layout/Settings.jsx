@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import DocumentStatus from '../panels/DocumentStatus';
 import PerformanceTab from '../panels/PerformanceTab';
+import PageState from './PageState';
 import { getMeshConsent, setMeshConsent } from '../../services/offline/offlineIdentity.js';
 import { meshController } from '../../services/mesh/meshController.js';
 
@@ -752,6 +753,7 @@ function SystemPanel() {
 
 function CloudPanel({ onToast }) {
     const [status, setStatus] = useState(null); // null while loading; then { configured, connected, user, enrolled, syncing, lastResult }
+    const [statusFailed, setStatusFailed] = useState(false);
     const [devices, setDevices] = useState([]);
     const [backups, setBackups] = useState([]);
     const [mode, setMode] = useState('signin'); // signin | register
@@ -763,13 +765,21 @@ function CloudPanel({ onToast }) {
     const DELETE_PHRASE = 'delete my cloud account';
 
     const refreshStatus = async () => {
-        const s = await window.electronAPI?.cloudSyncStatus?.();
-        setStatus(s || { configured: false });
-        if (s?.connected) {
-            const d = await window.electronAPI?.cloudDevicesList?.();
-            if (d?.success) setDevices(d.data?.devices || []);
-            const b = await window.electronAPI?.cloudBackupList?.();
-            if (b?.success) setBackups(b.data?.backups || []);
+        setStatusFailed(false);
+        try {
+            const s = await window.electronAPI?.cloudSyncStatus?.();
+            if (s?.connected) {
+                const [d, b] = await Promise.all([window.electronAPI.cloudDevicesList(), window.electronAPI.cloudBackupList()]);
+                setDevices(d?.success ? d.data?.devices || [] : []);
+                setBackups(b?.success ? b.data?.backups || [] : []);
+                setStatus(await window.electronAPI.cloudSyncStatus());
+            } else {
+                setStatus(s || { configured: false });
+                setDevices([]);
+                setBackups([]);
+            }
+        } catch {
+            setStatusFailed(true);
         }
     };
 
@@ -797,8 +807,12 @@ function CloudPanel({ onToast }) {
             const result = mode === 'register'
                 ? await window.electronAPI.cloudAuthRegister({ email: form.email, password: form.password, full_name: form.full_name, device })
                 : await window.electronAPI.cloudAuthLogin({ email: form.email, password: form.password, device });
-            if (result?.success) {
-                onToast(mode === 'register' ? 'Cloud account created - check your email to verify' : 'Connected to cloud account', 'success');
+            if (result?.verificationPending) {
+                setMode('signin');
+                setForm((previous) => ({ ...previous, password: '', full_name: '' }));
+                onToast('Check your email to confirm your cloud account, then sign in.', 'info');
+            } else if (result?.success) {
+                onToast('Connected to cloud account', 'success');
                 setForm({ email: '', password: '', full_name: '' });
                 await refreshStatus();
             } else if (result?.notConfigured) {
@@ -806,6 +820,8 @@ function CloudPanel({ onToast }) {
             } else {
                 onToast(result?.error || 'Could not connect', 'error');
             }
+        } catch {
+            onToast('Could not reach the cloud account service.', 'error');
         } finally {
             setBusy(false);
         }
@@ -870,7 +886,8 @@ function CloudPanel({ onToast }) {
         else onToast(result?.error || 'Could not revoke device', 'error');
     };
 
-    if (!status) return null; // brief loading flash while refreshStatus() resolves
+    if (statusFailed) return <PageState title="Could not load cloud settings" actionLabel="Try again" onAction={refreshStatus} />;
+    if (!status) return <PageState title="Loading cloud settings…" loading />;
 
     if (!status.configured) {
         return (

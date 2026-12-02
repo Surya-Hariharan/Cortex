@@ -39,7 +39,9 @@ The API stores friends, organizations, workspace roles, and invitations. An invi
 
 ## Document RAG design
 
-The first implementation includes standalone Identity and Catalog processes, the Supabase library and stream migration, and a local PDF path. The desktop stores original PDF bytes and page-linked chunks encrypted in SQLite and searches the signed-in account's selected stream. Existing local sessions may require sign-in again to bind the session to a local account ID. Unscoped legacy imports stay in their original tables and require re-import into a stream. Blank and image-only pages are marked for review. The cloud ingestion, indexing, and agent sections below describe the target architecture.
+The first implementation includes standalone Identity and Catalog processes, the Supabase library and stream migrations, and a local PDF path. The desktop stores original PDF bytes and page-linked chunks encrypted in SQLite and runs keyword retrieval within the signed-in account's selected stream or project. Blank and image-only pages are marked for review. Existing local sessions may require sign-in again to bind the session to a local account ID. Unscoped legacy imports stay in their original tables and require re-import into a stream.
+
+There are zero deployed RAG agents. The Catalog process manages metadata. The planned Answer service needs one bounded agent with read-only retrieval tools. Cloud ingestion and a scoped evidence API are prerequisites for enabling it. [Desktop API mappings](API.md#desktop-api-mappings)
 
 LAN discovery broadcasts a device alias and accepts bounded announcements. Signed discovery establishes possession of a self-asserted key. The future transfer flow requires explicit peer pairing, an authenticated encrypted channel, and checksum verification before making received files available for import.
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { documents as docsApi, notes as notesApi, mesh, getUserId } from '../../services/api.js';
+import { documents as docsApi, mesh } from '../../services/api.js';
 import {
     Home,
     Search,
@@ -8,17 +8,13 @@ import {
     Globe,
     ArrowUpRight,
     Activity,
-    Zap,
     TrendingUp,
-    BookOpen,
 } from 'lucide-react';
-
-const MOCK_ACTIVITY_FEED = [];
 
 const QUICK_ACTIONS = [
     { id: 'search', label: 'New Search', icon: Search, color: 'from-synapse-500 to-synapse-700', shadow: 'shadow-synapse-200/40' },
-    { id: 'note', label: 'Create Note', icon: FileText, color: 'from-amber-500 to-amber-600', shadow: 'shadow-amber-200/40' },
-    { id: 'group', label: 'Study Group', icon: Users, color: 'from-blue-500 to-blue-600', shadow: 'shadow-blue-200/40' },
+    { id: 'note', label: 'Open Workspace', icon: FileText, color: 'from-amber-500 to-amber-600', shadow: 'shadow-amber-200/40' },
+    { id: 'group', label: 'Community', icon: Users, color: 'from-blue-500 to-blue-600', shadow: 'shadow-blue-200/40' },
 ];
 
 const StatCard = ({ label, value, icon: Icon, trend, color, accent }) => (
@@ -40,23 +36,19 @@ const StatCard = ({ label, value, icon: Icon, trend, color, accent }) => (
     </div>
 );
 
-export default function HomePage({ onTabChange }) {
-    const [stats, setStats] = useState({ docs: 0, peers: 0, contributions: 0 });
+export default function HomePage({ onTabChange, userStream }) {
+    const [stats, setStats] = useState({ docs: 0, peers: 0 });
 
     useEffect(() => {
-        const userId = getUserId();
+        let current = true;
         Promise.all([
-            docsApi.list(userId).catch(() => []),
+            docsApi.list(userStream).catch(() => ({ documents: [] })),
             mesh.peers().catch(() => ({ peers: [] })),
-            notesApi.list(userId).catch(() => []),
-        ]).then(([docs, peersRes, notes]) => {
-            const allDocs = Array.isArray(docs) ? docs : (docs?.documents ?? []);
-            const allPeers = Array.isArray(peersRes) ? peersRes : (peersRes?.peers ?? []);
-            const allNotes = Array.isArray(notes) ? notes : (notes?.notes ?? []);
-            const sharedNotes = allNotes.filter(n => n.visibility === 'public' || n.is_shared === 1);
-            setStats({ docs: allDocs.length, peers: allPeers.length, contributions: sharedNotes.length });
+        ]).then(([docs, peersRes]) => {
+            if (current) setStats({ docs: docs.documents.length, peers: peersRes.peers.filter(peer => peer.status === 'online').length });
         });
-    }, []);
+        return () => { current = false; };
+    }, [userStream]);
 
     return (
         <div className="h-full flex flex-col bg-white dark:bg-dark-950 animate-fade-in overflow-hidden">
@@ -110,8 +102,6 @@ export default function HomePage({ onTabChange }) {
                     <div className="flex-shrink-0 grid grid-cols-2 md:grid-cols-4 gap-3">
                         <StatCard label="Documents" value={stats.docs} icon={FileText} color="text-synapse-500" accent="bg-synapse-50 dark:bg-synapse-900/20" />
                         <StatCard label="Active Peers" value={stats.peers} icon={Globe} color="text-emerald-500" accent="bg-emerald-50 dark:bg-emerald-900/20" />
-                        <StatCard label="Contributions" value={stats.contributions} icon={BookOpen} color="text-blue-500" accent="bg-blue-50 dark:bg-blue-900/20" />
-                        <StatCard label="AI Queries" value="0" icon={Zap} color="text-amber-500" accent="bg-amber-50 dark:bg-amber-900/20" />
                     </div>
 
                     {/* Trending on Campus */}
@@ -153,38 +143,20 @@ export default function HomePage({ onTabChange }) {
                                 </div>
                                 <button
                                     type="button"
+                                    onClick={() => onTabChange?.('activity')}
                                     className="h-7 px-2.5 text-[11px] font-semibold rounded-lg bg-white dark:bg-dark-900 text-slate-600 dark:text-dark-300 hover:bg-slate-50 dark:hover:bg-dark-800 transition-colors border border-slate-200/70 dark:border-dark-700/70"
                                 >
                                     View All
                                 </button>
                             </div>
                             <div className="divide-y divide-slate-100 dark:divide-dark-800 flex-1 min-h-0 overflow-y-auto custom-scrollbar flex flex-col">
-                                {MOCK_ACTIVITY_FEED.length > 0 ? MOCK_ACTIVITY_FEED.map(item => (
-                                    <div key={item.id} className="px-4 py-3 flex items-start gap-3 hover:bg-slate-50/80 dark:hover:bg-dark-800/50 transition-colors group cursor-pointer">
-                                        <div className={`w-8 h-8 rounded-lg ${item.color} flex items-center justify-center flex-shrink-0 shadow-sm`}>
-                                            {item.icon}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-dark-200 leading-snug mb-0.5">{item.message}</p>
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-[10px] font-semibold text-slate-400 dark:text-dark-500 uppercase tracking-wider">{item.user}</span>
-                                                <span className="text-[10px] text-slate-300 dark:text-dark-600">•</span>
-                                                <span className="text-[10px] font-semibold text-slate-400 dark:text-dark-500 uppercase tracking-wider">{item.time}</span>
-                                            </div>
-                                        </div>
-                                        <div className="w-7 h-7 rounded-full flex items-center justify-center bg-white dark:bg-dark-900 border border-slate-100 dark:border-dark-800 opacity-0 group-hover:opacity-100 transition-all">
-                                            <ArrowUpRight size={13} className="text-synapse-500" />
-                                        </div>
-                                    </div>
-                                )) : (
                                     <div className="flex-1 flex flex-col items-center justify-center p-4 text-center">
                                         <div className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-dark-950 flex items-center justify-center text-slate-400 dark:text-dark-500 mb-2 border border-slate-100 dark:border-dark-800">
                                             <Activity size={16} />
                                         </div>
                                         <h4 className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-dark-200 mb-0.5">It&apos;s quiet here</h4>
-                                        <p className="text-[11px] font-medium text-slate-500 dark:text-dark-400">Activity from your peers will appear here.</p>
+                                        <p className="text-[11px] font-medium text-slate-500 dark:text-dark-400">Peer activity is unavailable.</p>
                                     </div>
-                                )}
                             </div>
                         </div>
 

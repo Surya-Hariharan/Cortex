@@ -2,7 +2,7 @@ const { Router } = require('express');
 const controller = require('../controllers/collaboration.controller');
 const { validate } = require('../middleware/validate');
 const { authenticate } = require('../middleware/authenticate');
-const { requireWorkspaceRole } = require('../middleware/requireWorkspaceRole');
+const { requireWorkspaceRole } = require('../middleware/require-workspace-role');
 const schemas = require('../schemas/collaboration.schemas');
 
 const router = Router();

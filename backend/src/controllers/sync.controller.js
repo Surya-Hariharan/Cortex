@@ -1,5 +1,5 @@
 const syncService = require('../services/sync.service');
-const { asyncHandler } = require('../utils/asyncHandler');
+const { asyncHandler } = require('../utils/async-handler');
 
 const push = asyncHandler(async (req, res) => {
     const result = await syncService.push(req.user.id, req.body);

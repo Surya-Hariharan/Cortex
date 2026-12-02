@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const supabase = require('../config/supabase');
-const { ApiError } = require('../middleware/errorHandler');
+const { ApiError } = require('../middleware/error-handler');
 
 async function verifySupabaseAccessToken(token) {
     const issuer = config.supabase.url && `${config.supabase.url.replace(/\/+$/, '')}/auth/v1`;

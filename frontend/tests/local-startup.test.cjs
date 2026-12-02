@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { chunkText } = require('../src/main/services/storage/pdfHandler');
+const { chunkText } = require('../src/main/services/storage/pdf-handler');
 const keyStore = require('../src/main/services/storage/keyStore');
 const { EmbeddingsEngine } = require('../src/main/services/ai/embeddings');
 

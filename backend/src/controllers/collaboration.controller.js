@@ -1,5 +1,5 @@
 const collaborationService = require('../services/collaboration.service');
-const { asyncHandler } = require('../utils/asyncHandler');
+const { asyncHandler } = require('../utils/async-handler');
 
 // ── Friends ──────────────────────────────────────────────────────────────
 

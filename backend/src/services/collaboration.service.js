@@ -3,7 +3,7 @@ const usersRepo = require('../repositories/users.repository');
 const notificationsRepo = require('../repositories/notifications.repository');
 const { generateOpaqueToken, hashToken } = require('../utils/tokens');
 const emailService = require('./email.service');
-const { ApiError } = require('../middleware/errorHandler');
+const { ApiError } = require('../middleware/error-handler');
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 

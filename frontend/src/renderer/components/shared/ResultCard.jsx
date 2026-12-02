@@ -118,25 +118,6 @@ export default function ResultCard({ result, index, onToast }) {
                 </div>
             )}
 
-            {/* AI Actions */}
-            <div className="flex items-center gap-1.5 mt-3 pt-2.5 border-t border-dark-100 dark:border-dark-800 overflow-x-auto">
-                {[
-                    { label: 'Summarize', emoji: '📋' },
-                    { label: 'Explain', emoji: '💡' },
-                    { label: 'Quiz', emoji: '❓' },
-                    { label: 'Citations', emoji: '📎' },
-                    { label: 'Flashcards', emoji: '🃏' },
-                ].map(action => (
-                    <button
-                        key={action.label}
-                        onClick={() => onToast(`${action.label}: AI processing "${result.title}"...`)}
-                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-500 dark:text-dark-400 hover:text-synapse-600 dark:hover:text-synapse-400 bg-slate-50 dark:bg-dark-800/50 hover:bg-synapse-50 dark:hover:bg-synapse-900/20 border border-slate-200 dark:border-dark-700 hover:border-synapse-200 dark:hover:border-synapse-800 transition-all whitespace-nowrap"
-                    >
-                        <span>{action.emoji}</span> {action.label}
-                    </button>
-                ))}
-            </div>
-
             <div className="flex justify-end mt-2 pt-2 border-t border-dark-100/50 dark:border-dark-800/50">
                 <button type="button" disabled={saving} onClick={saveOriginal}
                     className="rounded-lg border border-dark-200 px-3 py-1 text-xs font-semibold dark:border-dark-700">

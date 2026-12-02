@@ -1,5 +1,5 @@
 const devices = require('../repositories/devices.repository');
-const { ApiError } = require('../middleware/errorHandler');
+const { ApiError } = require('../middleware/error-handler');
 
 async function requireActiveDevice(userId, deviceId) {
     if (!deviceId) return;

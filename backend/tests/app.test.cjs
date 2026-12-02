@@ -47,7 +47,7 @@ test('legacy signed access tokens require the project issuer and authenticated r
     process.env.NODE_ENV = 'test';
     const jwt = require('jsonwebtoken');
     const config = require('../src/config');
-    const { verifySupabaseAccessToken } = require('../src/utils/supabaseToken');
+    const { verifySupabaseAccessToken } = require('../src/utils/supabase-token');
     const claims = {
         iss: `${config.supabase.url.replace(/\/+$/, '')}/auth/v1`,
         aud: 'authenticated',

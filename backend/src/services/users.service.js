@@ -1,7 +1,7 @@
 const usersRepo = require('../repositories/users.repository');
 // Namespace object, not destructured - see the comment in auth.service.js.
 const supabase = require('../config/supabase');
-const { ApiError } = require('../middleware/errorHandler');
+const { ApiError } = require('../middleware/error-handler');
 
 async function getMe(userId) {
     const { data, error } = await supabase.supabaseAdmin().auth.admin.getUserById(userId);

@@ -7,8 +7,7 @@ import {
 import DocumentStatus from '../panels/DocumentStatus';
 import PerformanceTab from '../panels/PerformanceTab';
 import PageState from './PageState';
-import { getMeshConsent, setMeshConsent } from '../../services/offline/offlineIdentity.js';
-import { meshController } from '../../services/mesh/meshController.js';
+import { useCore } from '../../context/CoreContext';
 
 /* ─────────────────────────────────────────────────────────────
    Reusable primitives
@@ -149,107 +148,48 @@ const ConfirmDialog = ({ open, title, message, confirmText = 'Confirm', danger =
    Settings Tab Panels
 ───────────────────────────────────────────────────────────── */
 
-function GeneralPanel({ theme, setTheme, perfProvider, setPerfProvider, onToast }) {
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-    const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
-
-    const langOptions = [
-        { value: 'en', label: 'English' },
-        { value: 'hi', label: 'Hindi' },
-        { value: 'ta', label: 'Tamil' },
-        { value: 'es', label: 'Spanish' },
-        { value: 'fr', label: 'French' },
-        { value: 'de', label: 'German' },
-    ];
-    const [language, setLanguage] = useState('en');
-
-    const hwOptions = [
-        { value: 'cpu', label: 'CPU', icon: <Cpu size={14} /> },
-        { value: 'gpu', label: 'GPU (CUDA)', icon: <MonitorIcon size={14} /> },
-        { value: 'npu', label: 'NPU (ROCm)', icon: <MonitorIcon size={14} /> },
-    ];
-
+function GeneralPanel({ theme, setTheme }) {
     const themeOptions = [
         { value: 'light', label: 'Light', icon: <Sun size={14} /> },
         { value: 'dark', label: 'Dark', icon: <Moon size={14} /> },
         { value: 'system', label: 'System', icon: <MonitorIcon size={14} /> },
     ];
-
     return (
-        <>
-            <ConfirmDialog
-                open={showArchiveConfirm}
-                title="Archive all chats?"
-                message="Your chats will be hidden from the sidebar. You can restore them any time from Data controls."
-                confirmText="Archive all"
-                onConfirm={() => { onToast('All chats archived', 'success'); setShowArchiveConfirm(false); }}
-                onCancel={() => setShowArchiveConfirm(false)}
-            />
-            <ConfirmDialog
-                open={showDeleteConfirm}
-                title="Delete all chats?"
-                message="All of your chat history will be permanently deleted and cannot be recovered."
-                confirmText="Delete all"
-                danger
-                onConfirm={() => { onToast('All chats deleted', 'success'); setShowDeleteConfirm(false); }}
-                onCancel={() => setShowDeleteConfirm(false)}
-            />
-
-            <div className="px-7 py-6">
-                <PanelHeader title="General" />
-
-                <Row label="Theme">
-                    <Dropdown value={theme} onChange={setTheme} options={themeOptions} />
-                </Row>
-
-                <Row label="Language">
-                    <Dropdown value={language} onChange={(v) => { setLanguage(v); onToast(`Language set to ${langOptions.find(o => o.value === v)?.label}`, 'success'); }} options={langOptions} />
-                </Row>
-
-                <Row
-                    label="Hardware acceleration"
-                    desc={`Currently running on ${perfProvider.toUpperCase()}`}
-                >
-                    <Dropdown value={perfProvider} onChange={(v) => { setPerfProvider(v); onToast(`Switched to ${hwOptions.find(o => o.value === v)?.label}`, 'success'); }} options={hwOptions} />
-                </Row>
-
-                <Row label="Archive all chats" desc="Hide all conversations from the sidebar">
-                    <Btn onClick={() => setShowArchiveConfirm(true)}>Archive all</Btn>
-                </Row>
-
-                <Row label="Delete all chats" desc="Permanently remove all conversations" last>
-                    <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete all</Btn>
-                </Row>
-            </div>
-        </>
+        <div className="px-7 py-6">
+            <PanelHeader title="General" />
+            <Row label="Theme" last><Dropdown value={theme} onChange={setTheme} options={themeOptions} /></Row>
+        </div>
     );
 }
 
 function NotificationsPanel() {
-    const [push, setPush] = useState(false);
-    const [email, setEmail] = useState(false);
-    const [reminders, setReminders] = useState(true);
-    const [peerAlerts, setPeerAlerts] = useState(true);
-    const [downloadAlerts, setDownloadAlerts] = useState(false);
-    const [ratings, setRatings] = useState(true);
-
-    const items = [
-        { label: 'Push notifications', desc: 'Alerts for new messages and AI responses', value: push, set: setPush },
-        { label: 'Email digest', desc: 'Weekly summary of your study activity', value: email, set: setEmail },
-        { label: 'Study reminders', desc: 'Daily reminders for your learning goals', value: reminders, set: setReminders },
-        { label: 'Peer activity', desc: 'When peers join or share on the mesh network', value: peerAlerts, set: setPeerAlerts },
-        { label: 'Download milestones', desc: 'When your notes cross a download milestone', value: downloadAlerts, set: setDownloadAlerts },
-        { label: 'Ratings & reviews', desc: 'When someone rates or reviews your uploads', value: ratings, set: setRatings },
-    ];
-
+    const [state, setState] = useState(null);
+    const load = async () => {
+        setState(null);
+        try {
+            const result = await window.electronAPI?.cloudNotificationsList?.();
+            if (!result?.success) throw new Error(result?.error || 'Sign in to your cloud account.');
+            setState({ items: result.data.notifications });
+        } catch (error) { setState({ error: error.message }); }
+    };
+    useEffect(() => { load(); }, []);
+    async function markRead(id) {
+        try {
+            const result = await window.electronAPI.cloudNotificationsMarkRead(id);
+            if (!result?.success) throw new Error(result?.error || 'Could not mark the notification as read.');
+            await load();
+        } catch (error) { setState(current => ({ ...current, error: error.message })); }
+    }
     return (
         <div className="px-7 py-6">
-            <PanelHeader title="Notifications" />
-            {items.map(({ label, desc, value, set }, idx) => (
-                <Row key={label} label={label} desc={desc} last={idx === items.length - 1}>
-                    <Toggle value={value} onChange={set} label={label} />
-                </Row>
-            ))}
+            <PanelHeader title="Cloud notifications" />
+            <Btn onClick={load} disabled={!state}>Refresh</Btn>
+            {!state && <p role="status" className="mt-3 text-sm">Loading notifications…</p>}
+            {state?.error && <p role="alert" className="mt-3 text-sm">{state.error}</p>}
+            {state?.items?.length === 0 && <p className="mt-3 text-sm">No notifications.</p>}
+            {state?.items?.map(item => <Row key={item.id} label={item.type}>
+                {!item.read_at && <Btn onClick={() => markRead(item.id)}>Mark as read</Btn>}
+            </Row>)}
         </div>
     );
 }
@@ -257,9 +197,6 @@ function NotificationsPanel() {
 function PersonalizationPanel({ username, setUsername, userStream, onOpenStreamSelector, onToast }) {
     const [editingName, setEditingName] = useState(false);
     const [tempName, setTempName] = useState(username);
-    const [memory, setMemory] = useState(true);
-    const [compactMode, setCompactMode] = useState(false);
-    const [codeHighlight, setCodeHighlight] = useState(true);
     const nameRef = useRef(null);
 
     useEffect(() => {
@@ -331,121 +268,31 @@ function PersonalizationPanel({ username, setUsername, userStream, onOpenStreamS
                 </button>
             </Row>
 
-            {/* Memory */}
-            <Row label="Memory" desc="Cortex remembers details from your sessions for smarter, personalised responses">
-                <Toggle value={memory} onChange={setMemory} label="Memory" />
-            </Row>
+        </div>
+    );
+}
 
-            {/* Compact mode */}
-            <Row label="Compact mode" desc="Reduces spacing and padding across the interface">
-                <Toggle value={compactMode} onChange={setCompactMode} label="Compact mode" />
-            </Row>
+function DataControlsPanel({ onDeleteChatHistory }) {
+    const { meshEnabled, toggleMeshConsent } = useCore();
+    const [confirm, setConfirm] = useState(false);
 
-            {/* Syntax highlighting */}
-            <Row label="Code syntax highlighting" desc="Colourises code blocks in AI responses" last>
-                <Toggle value={codeHighlight} onChange={setCodeHighlight} label="Code syntax highlighting" />
+    return (
+        <div className="px-7 py-6">
+            <ConfirmDialog open={confirm} title="Delete all chats?" message="This removes your local search history."
+                confirmText="Delete all" danger onCancel={() => setConfirm(false)}
+                onConfirm={() => { onDeleteChatHistory(); setConfirm(false); }} />
+            <PanelHeader title="Data controls" />
+            <Row label="LAN peer discovery" desc="Look for nearby Cortex devices">
+                <Toggle value={meshEnabled} onChange={toggleMeshConsent} label="LAN peer discovery" />
+            </Row>
+            <Row label="Delete chat history" last>
+                <Btn variant="danger" onClick={() => setConfirm(true)}>Delete all</Btn>
             </Row>
         </div>
     );
 }
 
-function DataControlsPanel({ onToast }) {
-    const [improveModel, setImproveModel] = useState(true);
-    const [chat2Improve, setChat2Improve] = useState(false);
-    const [meshEnabled, setMeshEnabled] = useState(() => getMeshConsent());
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-    const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
-
-    const handleMeshToggle = (val) => {
-        setMeshEnabled(val);
-        setMeshConsent(val);
-        if (val) {
-            meshController.start();
-        } else {
-            meshController.stop();
-        }
-    };
-
-    const handleExport = () => {
-        const data = { exportedAt: new Date().toISOString(), version: '1.0', note: 'Cortex data export' };
-        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = `cortex-export-${Date.now()}.json`; a.click();
-        URL.revokeObjectURL(url);
-        onToast('Data exported successfully', 'success');
-    };
-
-    return (
-        <>
-            <ConfirmDialog
-                open={showArchiveConfirm}
-                title="Archive all chats?"
-                message="Your chats will be hidden from the sidebar. You can restore them from Archived chats."
-                confirmText="Archive all"
-                onConfirm={() => { onToast('All chats archived', 'success'); setShowArchiveConfirm(false); }}
-                onCancel={() => setShowArchiveConfirm(false)}
-            />
-            <ConfirmDialog
-                open={showDeleteConfirm}
-                title="Delete all chats?"
-                message="All of your chat history will be permanently deleted and cannot be recovered."
-                confirmText="Delete all"
-                danger
-                onConfirm={() => { onToast('All chats deleted', 'success'); setShowDeleteConfirm(false); }}
-                onCancel={() => setShowDeleteConfirm(false)}
-            />
-
-            <div className="px-7 py-6">
-                <PanelHeader title="Data controls" />
-
-                <Row
-                    label="Improve Cortex for everyone"
-                    desc="Allow your interactions to help train and improve Cortex's AI models. You can opt out at any time."
-                >
-                    <Toggle value={improveModel} onChange={setImproveModel} label="Improve Cortex for everyone" />
-                </Row>
-
-                <Row
-                    label="Share chats for improvement"
-                    desc="Allow anonymised chat transcripts to be reviewed for model quality"
-                >
-                    <Toggle value={chat2Improve} onChange={setChat2Improve} label="Share chats for improvement" />
-                </Row>
-
-                <Row
-                    label="Campus mesh network"
-                    desc="Enable campus knowledge sharing with nearby Cortex peers"
-                >
-                    <Toggle value={meshEnabled} onChange={handleMeshToggle} label="Campus mesh network" />
-                </Row>
-
-                <Row label="Shared links" desc="View and revoke any shared links you've created">
-                    <Btn onClick={() => onToast('No shared links yet', 'success')}>Manage</Btn>
-                </Row>
-
-                <Row label="Archived chats" desc="View and restore your archived conversations">
-                    <Btn onClick={() => onToast('No archived chats', 'success')}>Manage</Btn>
-                </Row>
-
-                <Row label="Archive all chats" desc="Move all conversations to archive">
-                    <Btn onClick={() => setShowArchiveConfirm(true)}>Archive all</Btn>
-                </Row>
-
-                <Row label="Delete all chats" desc="Permanently remove all conversation history">
-                    <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete all</Btn>
-                </Row>
-
-                <Row label="Export data" desc="Download a copy of your notes, chats, and settings" last>
-                    <Btn onClick={handleExport}><Download size={12} />Export</Btn>
-                </Row>
-            </div>
-        </>
-    );
-}
-
 function SecurityPanel({ onToast, onLogout }) {
-    const [twoFA, setTwoFA] = useState(false);
     const [showPwForm, setShowPwForm] = useState(false);
     const [currentPw, setCurrentPw] = useState('');
     const [newPw, setNewPw] = useState('');
@@ -463,24 +310,13 @@ function SecurityPanel({ onToast, onLogout }) {
         if (newPw !== confirmPw) { onToast('Passwords do not match', 'error'); return; }
 
         try {
-            if (typeof window.electronAPI?.authChangePassword === 'function') {
-                const res = await window.electronAPI.authChangePassword({
-                    current_password: currentPw,
-                    new_password: newPw,
-                });
-                if (res?.status !== 200) {
-                    onToast(res?.data?.detail || 'Incorrect current password', 'error');
-                    return;
-                }
-            } else {
-                const raw = localStorage.getItem('cortex-auth-profile');
-                if (raw) {
-                    const profile = JSON.parse(raw);
-                    if ('password' in profile) {
-                        delete profile.password;
-                        localStorage.setItem('cortex-auth-profile', JSON.stringify(profile));
-                    }
-                }
+            const res = await window.electronAPI.authChangePassword({
+                current_password: currentPw,
+                new_password: newPw,
+            });
+            if (res?.status !== 200) {
+                onToast(res?.data?.detail || 'Could not update the local password.', 'error');
+                return;
             }
         } catch {
             onToast('Failed to update password', 'error');
@@ -495,9 +331,9 @@ function SecurityPanel({ onToast, onLogout }) {
         <>
             <ConfirmDialog
                 open={showLogoutConfirm}
-                title="Log out of all devices?"
-                message="You will be signed out from every device where Cortex is active. This cannot be undone."
-                confirmText="Log out all"
+                title="Sign out of this desktop?"
+                message="You will need your local password to sign in again."
+                confirmText="Sign out"
                 danger
                 onConfirm={() => {
                     onToast('Logged out', 'success');
@@ -511,7 +347,7 @@ function SecurityPanel({ onToast, onLogout }) {
                 <PanelHeader title="Security" />
 
                 {/* Password */}
-                <Row label="Password" desc="Last changed over 30 days ago">
+                <Row label="Local password">
                     <Btn onClick={() => setShowPwForm(v => !v)}>{showPwForm ? 'Cancel' : 'Change'}</Btn>
                 </Row>
 
@@ -553,169 +389,26 @@ function SecurityPanel({ onToast, onLogout }) {
                     </div>
                 )}
 
-                {/* 2FA */}
-                <Row
-                    label="Two-factor authentication"
-                    desc={twoFA ? 'Your account is protected with 2FA' : 'Add an extra layer of security to your account'}
-                >
-                    <Toggle value={twoFA} onChange={(v) => { setTwoFA(v); onToast(v ? '2FA enabled' : '2FA disabled', 'success'); }} label="Two-factor authentication" />
-                </Row>
-
-                {/* Active sessions */}
-                <Row label="Active sessions" desc="1 active session on this device">
-                    <Btn onClick={() => onToast('1 session - this device only', 'success')}>
-                        View <ChevronRight size={12} />
-                    </Btn>
-                </Row>
-
-                {/* Biometric unlock */}
-                <Row label="Biometric unlock" desc="Use fingerprint or face ID to unlock Cortex">
-                    <Btn onClick={() => onToast('Biometric unlock not available on this device', 'error')}>Set up</Btn>
-                </Row>
-
                 {/* Log out all */}
-                <Row label="Log out of all devices" desc="End all active sessions everywhere" last>
-                    <Btn variant="danger" onClick={() => setShowLogoutConfirm(true)}>Log out all</Btn>
+                <Row label="Desktop session" last>
+                    <Btn variant="danger" onClick={() => setShowLogoutConfirm(true)}>Sign out</Btn>
                 </Row>
             </div>
         </>
     );
 }
 
-function AccountPanel({ username, setUsername, userStream, onToast, onClose, onLogout }) {
-    const [editingEmail, setEditingEmail] = useState(false);
-    const initialEmail = (() => {
-        try {
-            const raw = localStorage.getItem('cortex-auth-profile');
-            if (raw) return JSON.parse(raw).email || '';
-        } catch { }
-        return '';
+function AccountPanel({ username }) {
+    const email = (() => {
+        try { return JSON.parse(localStorage.getItem('cortex-auth-profile') || '{}').email; }
+        catch { return null; }
     })();
-    const [email, setEmail] = useState(initialEmail);
-    const [tempEmail, setTempEmail] = useState(initialEmail);
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-    const [deleteInput, setDeleteInput] = useState('');
-    const DELETE_PHRASE = 'delete my account';
-
-    const saveEmail = () => {
-        const trimmed = tempEmail.trim();
-        if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed)) {
-            onToast('Enter a valid email address', 'error');
-            return;
-        }
-        setEmail(trimmed);
-        try {
-            const raw = localStorage.getItem('cortex-auth-profile');
-            if (raw) {
-                const profile = JSON.parse(raw);
-                profile.email = tempEmail;
-                localStorage.setItem('cortex-auth-profile', JSON.stringify(profile));
-                window.electronAPI?.saveSession?.(profile);
-            }
-        } catch { }
-        onToast('Email updated', 'success');
-        setEditingEmail(false);
-    };
-
     return (
-        <>
-            <ConfirmDialog
-                open={showDeleteConfirm}
-                title="Delete your account?"
-                message={`This will permanently delete your account and all data. Type "${DELETE_PHRASE}" to confirm.`}
-                confirmText="Delete account"
-                danger
-                onConfirm={() => {
-                    if (deleteInput.toLowerCase() !== DELETE_PHRASE) {
-                        onToast('Please type the confirmation phrase exactly', 'error'); return;
-                    }
-                    onToast('Account deleted successfully', 'success');
-                    setShowDeleteConfirm(false);
-                    onClose();
-                    if (onLogout) onLogout();
-                }}
-                onCancel={() => { setShowDeleteConfirm(false); setDeleteInput(''); }}
-            >
-                <input
-                    type="text"
-                    value={deleteInput}
-                    onChange={e => setDeleteInput(e.target.value)}
-                    placeholder={DELETE_PHRASE}
-                    className="w-full h-9 mt-1 mb-4 px-3 text-[13px] bg-slate-50 dark:bg-dark-950 border border-slate-200 dark:border-dark-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400/30 focus:border-red-400 text-slate-800 dark:text-dark-50 transition-all"
-                />
-            </ConfirmDialog>
-
-            <div className="px-7 py-6">
-                <PanelHeader title="Account" />
-
-                {/* Name */}
-                <Row label="Name">
-                    <span className="text-[13px] font-medium text-slate-500 dark:text-dark-400">{username}</span>
-                </Row>
-
-                {/* Email */}
-                <Row label="Email address">
-                    {editingEmail ? (
-                        <div className="flex items-center gap-1.5">
-                            <input
-                                type="email"
-                                value={tempEmail}
-                                onChange={e => setTempEmail(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') saveEmail(); if (e.key === 'Escape') setEditingEmail(false); }}
-                                className="w-52 h-8 px-2.5 text-[13px] bg-white dark:bg-dark-950 border border-synapse-400 dark:border-synapse-500 rounded-lg focus:outline-none focus:ring-2 focus:ring-synapse-500/30 text-slate-800 dark:text-dark-50 text-right transition-all"
-                                autoFocus
-                            />
-                            <button type="button" aria-label="Save email" onClick={saveEmail} className="h-8 w-8 inline-flex items-center justify-center bg-synapse-600 text-white rounded-lg hover:bg-synapse-700 transition-colors"><Check size={14} /></button>
-                            <button type="button" aria-label="Cancel" onClick={() => setEditingEmail(false)} className="h-8 w-8 inline-flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-dark-200 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-colors"><X size={14} /></button>
-                        </div>
-                    ) : (
-                        <button
-                            type="button"
-                            onClick={() => setEditingEmail(true)}
-                            className="h-8 flex items-center gap-2 text-[13px] text-slate-600 dark:text-dark-300 hover:text-slate-900 dark:hover:text-dark-100 group px-2.5 rounded-lg hover:bg-slate-100 dark:hover:bg-dark-800 transition-colors"
-                        >
-                            {email || 'Not set'}
-                            <Pencil size={12} className="opacity-0 group-hover:opacity-70 transition-opacity" />
-                        </button>
-                    )}
-                </Row>
-
-                {/* Plan card */}
-                <div className="py-3.5">
-                    <div className="rounded-xl border border-slate-200 dark:border-dark-800 overflow-hidden">
-                        <div className="px-4 py-3.5 bg-gradient-to-r from-synapse-500/10 to-indigo-500/10 dark:from-synapse-900/30 dark:to-indigo-900/30 border-b border-slate-200 dark:border-dark-800 flex items-center justify-between">
-                            <div>
-                                <p className="text-[13px] font-semibold text-slate-900 dark:text-dark-50">Cortex Free</p>
-                                <p className="text-xs text-slate-500 dark:text-dark-400 mt-0.5">Your current plan</p>
-                            </div>
-                            <Btn variant="primary" onClick={() => onToast('Upgrade coming soon!', 'success')}>
-                                Upgrade
-                            </Btn>
-                        </div>
-                        <div className="p-4 bg-white dark:bg-dark-900/50 space-y-2">
-                            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-dark-400 mb-2">Your plan includes</p>
-                            {['Offline AI document search', 'Up to 50 documents', 'Basic RAG pipeline', 'Peer mesh network access'].map(f => (
-                                <div key={f} className="flex items-center gap-2.5">
-                                    <Check size={13} className="text-synapse-500 flex-shrink-0" />
-                                    <span className="text-xs text-slate-600 dark:text-dark-300">{f}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-                <Divider />
-
-                {/* Payment */}
-                <Row label="Billing & payment" desc="Manage your subscription and invoices">
-                    <Btn onClick={() => onToast('No billing info on free plan', 'success')}>Manage</Btn>
-                </Row>
-
-                {/* Delete account */}
-                <Row label="Delete account" labelClassName="text-red-500" desc="Permanently remove your account and all data" last>
-                    <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete</Btn>
-                </Row>
-            </div>
-        </>
+        <div className="px-7 py-6">
+            <PanelHeader title="Local account" />
+            <Row label="Name"><span className="text-sm">{username}</span></Row>
+            <Row label="Sign-in email" last><span className="text-sm">{email || 'Guest session'}</span></Row>
+        </div>
     );
 }
 
@@ -1068,7 +761,7 @@ export default function Settings({
     theme, setTheme,
     username, setUsername,
     userStream, setShowStreamSelector,
-    perfProvider, setPerfProvider,
+    onDeleteChatHistory,
     onToast,
     onLogout,
 }) {
@@ -1138,13 +831,13 @@ export default function Settings({
 
                 {/* ── Right content ── */}
                 <div className="flex-1 overflow-y-auto relative scrollbar-thin">
-                    {tab === 'general' && <GeneralPanel theme={theme} setTheme={setTheme} perfProvider={perfProvider} setPerfProvider={setPerfProvider} onToast={onToast} />}
+                    {tab === 'general' && <GeneralPanel theme={theme} setTheme={setTheme} />}
                     {tab === 'notifications' && <NotificationsPanel />}
                     {tab === 'personalization' && <PersonalizationPanel username={username} setUsername={setUsername} userStream={userStream} onOpenStreamSelector={handleOpenStreamSelector} onToast={onToast} />}
                     {tab === 'system' && <SystemPanel />}
-                    {tab === 'data-controls' && <DataControlsPanel onToast={onToast} />}
+                    {tab === 'data-controls' && <DataControlsPanel onDeleteChatHistory={onDeleteChatHistory} />}
                     {tab === 'security' && <SecurityPanel onToast={onToast} onLogout={onLogout} />}
-                    {tab === 'account' && <AccountPanel username={username} setUsername={setUsername} userStream={userStream} onToast={onToast} onClose={onClose} onLogout={onLogout} />}
+                    {tab === 'account' && <AccountPanel username={username} />}
                     {tab === 'cloud' && <CloudPanel onToast={onToast} />}
                 </div>
             </div>

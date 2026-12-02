@@ -3,11 +3,13 @@ import { Search, BookOpen, GraduationCap } from 'lucide-react';
 import SearchTab from '../panels/SearchTab';
 import Library from './Library';
 import AcademicHub from './AcademicHub';
+import CloudCatalog from './CloudCatalog';
 
 const SUB_TABS = [
     { id: 'search', label: 'Search', icon: <Search size={14} /> },
     { id: 'library', label: 'My Library', icon: <BookOpen size={14} /> },
     { id: 'campus-hub', label: 'Campus Hub', icon: <GraduationCap size={14} /> },
+    { id: 'cloud-catalog', label: 'Cloud Catalog', icon: <BookOpen size={14} /> },
 ];
 
 export default function Knowledge({ onToast, onUploadPdf, userStream, chatKey, savedChatState, onFirstSearch, onSearchComplete }) {
@@ -54,7 +56,8 @@ export default function Knowledge({ onToast, onUploadPdf, userStream, chatKey, s
                     />
                 )}
                 {activeTab === 'library' && <Library key={userStream} userStream={userStream} onUploadPdf={onUploadPdf} onToast={onToast} />}
-                {activeTab === 'campus-hub' && <AcademicHub userStream={userStream} />}
+                {activeTab === 'campus-hub' && <AcademicHub onOpenLibrary={() => setActiveTab('library')} />}
+                {activeTab === 'cloud-catalog' && <CloudCatalog />}
             </div>
         </div>
     );

@@ -24,8 +24,11 @@ The runner applies files in filename order, logs applied files in `schema_migrat
 | [007](../src/db/migrations/007_activity_logs.sql) | Account and sync audit events |
 | [008](../src/db/migrations/008_rag_catalog.sql) | RAG libraries, memberships, stream constraints, and caller-scoped catalog RPCs |
 | [009](../src/db/migrations/009_catalog_readiness.sql) | Boolean catalog schema readiness probe for the standalone service |
+| [010](../src/db/migrations/010_restrict_collaboration_access.sql) | Restricts collaboration data to the server path that enforces workspace roles |
 
 Migration number 002 remains reserved. It was a no-op once Supabase Auth took over token storage. On databases that ran it, its existing `schema_migrations` entry remains part of the history. The runner accepts gaps and applies the remaining filenames in order.
+
+Published migration filenames are used as database history keys. Keep their names stable and apply corrections through a new migration.
 
 ## Data and access
 

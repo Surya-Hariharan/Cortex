@@ -12,6 +12,7 @@ const TAGS = [
 
 export default function CreateProjectModal({ onClose, onCreate }) {
     const [name, setName] = useState('');
+    const [busy, setBusy] = useState(false);
     const inputRef = useRef(null);
 
     useEffect(() => {
@@ -21,10 +22,14 @@ export default function CreateProjectModal({ onClose, onCreate }) {
         return () => window.removeEventListener('keydown', handleKey);
     }, [onClose]);
 
-    const handleCreate = () => {
-        if (!name.trim()) return;
-        onCreate(name.trim());
-        onClose();
+    const handleCreate = async () => {
+        if (!name.trim() || busy) return;
+        setBusy(true);
+        try {
+            if (await onCreate(name.trim())) onClose();
+        } finally {
+            setBusy(false);
+        }
     };
 
     return (
@@ -57,6 +62,7 @@ export default function CreateProjectModal({ onClose, onCreate }) {
                     type="text"
                     value={name}
                     onChange={e => setName(e.target.value)}
+                    maxLength={120}
                     onKeyDown={e => e.key === 'Enter' && handleCreate()}
                     placeholder="e.g. Research, Study Notes, Work..."
                     className="w-full px-4 py-3 bg-slate-50 dark:bg-dark-800 border border-slate-200 dark:border-dark-700 rounded-xl text-sm text-slate-800 dark:text-dark-100 placeholder-slate-400 dark:placeholder-dark-500 outline-none focus:border-synapse-400 dark:focus:border-synapse-500 focus:ring-2 focus:ring-synapse-100 dark:focus:ring-synapse-900/30 transition-all mb-4"
@@ -87,7 +93,7 @@ export default function CreateProjectModal({ onClose, onCreate }) {
                 {/* ── Create button ── */}
                 <button
                     onClick={handleCreate}
-                    disabled={!name.trim()}
+                    disabled={busy || !name.trim()}
                     className={`w-full py-3 rounded-xl text-sm font-bold transition-all ${
                         name.trim()
                             ? 'bg-slate-900 dark:bg-white text-white dark:text-dark-900 hover:bg-slate-700 dark:hover:bg-slate-100 shadow-sm active:scale-[0.98]'

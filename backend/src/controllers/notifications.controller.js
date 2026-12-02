@@ -1,5 +1,5 @@
 const notificationsService = require('../services/notifications.service');
-const { asyncHandler } = require('../utils/asyncHandler');
+const { asyncHandler } = require('../utils/async-handler');
 
 const list = asyncHandler(async (req, res) => {
     const unreadOnly = req.query.unread === 'true';

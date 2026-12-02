@@ -1,45 +1,25 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Plus, Zap, X, Check, Paperclip, FolderPlus, Cloud, GraduationCap, ChevronDown } from 'lucide-react';
+import { Zap, X, Paperclip } from 'lucide-react';
 import PromptBar from '../shared/PromptBar';
 import ResultCard from '../shared/ResultCard';
 import { search as searchApi } from '../../services/api.js';
-import { useCore } from '../../context/CoreContext.jsx';
 
 const SEARCH_STAGES = [
     'Searching this stream…',
 ];
 
-const OFFLINE_MODELS = [
-    { id: 'cse',      label: 'CSE',      description: 'Computer Science & Engineering' },
-    { id: 'aiml',     label: 'AI & ML',  description: 'Artificial Intelligence & Machine Learning' },
-    { id: 'chemical', label: 'Chemical', description: 'Chemical Engineering' },
-    { id: 'civil',    label: 'Civil',    description: 'Civil Engineering' },
-    { id: 'mechanical', label: 'Mechanical', description: 'Mechanical Engineering' },
-];
-
-const ONLINE_MODELS = [
-    { id: 'gemini', label: 'Gemini', description: 'Google Gemini AI' },
-    { id: 'groq',   label: 'Groq',   description: 'Groq Fast Inference' },
-];
-
-export default function SearchTab({ onToast, onUploadPdf, userStream, savedState, onFirstSearch, onSearchComplete }) {
-    const { isInternetOnline } = useCore();
-
+export default function SearchTab({ onToast, onUploadPdf, userStream, savedState, onFirstSearch, onSearchComplete, isProject = false }) {
     const [query, setQuery] = useState('');
     const [messages, setMessages] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const [searchStage, setSearchStage] = useState(-1);
-    const [selectedModel, setSelectedModel] = useState(null);
-    const [menu, setMenu] = useState(null);
 
     const inputRef = useRef(null);
     const messagesEndRef = useRef(null);
     const pendingSearchRef = useRef(null);
     const stageTimerRef = useRef(null);
     const firstSearchReportedRef = useRef(!!savedState?.query);
-    const dropdownRef = useRef(null);
 
-    const models = isInternetOnline ? ONLINE_MODELS : OFFLINE_MODELS;
 
     // Auto-focus
     useEffect(() => { inputRef.current?.focus(); }, []);
@@ -48,15 +28,6 @@ export default function SearchTab({ onToast, onUploadPdf, userStream, savedState
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages]);
-
-    // Close dropdown on outside click
-    useEffect(() => {
-        const handle = (e) => {
-            if (!dropdownRef.current?.contains(e.target)) setMenu(null);
-        };
-        window.addEventListener('mousedown', handle);
-        return () => window.removeEventListener('mousedown', handle);
-    }, []);
 
     useEffect(() => () => {
         pendingSearchRef.current = null;
@@ -135,7 +106,7 @@ export default function SearchTab({ onToast, onUploadPdf, userStream, savedState
 
             if (uiResults.length > 0) {
                 setMessages(prev => prev.map(m => m.id === aiMsgId
-                    ? { ...m, results: uiResults, content: 'Matching passages from this stream.', isStreaming: false }
+                    ? { ...m, results: uiResults, content: 'Matching passages from your PDFs.', isStreaming: false }
                     : m));
             } else {
                 setMessages(prev => prev.map(m =>
@@ -182,76 +153,15 @@ export default function SearchTab({ onToast, onUploadPdf, userStream, savedState
                         value={query}
                         onChange={setQuery}
                         onSend={handleSuggestion}
-                        placeholder="Ask anything about your study materials…"
+                        placeholder={isProject ? "Search project PDFs…" : "Search your study materials…"}
                         inputRef={inputRef}
                         busy={isSearching}
                         onStop={stopSearch}
                     >
-                        <div
-                            ref={dropdownRef}
-                            className="cortex-prompt__tools"
-                            onKeyDown={event => {
-                                if (event.key === 'Escape' && menu) {
-                                    setMenu(null);
-                                    inputRef.current?.focus();
-                                }
-                            }}
-                        >
-                            <button
-                                type="button"
-                                className="cortex-prompt__tool"
-                                aria-label="Add files and sources"
-                                aria-expanded={menu === 'sources'}
-                                onClick={() => setMenu(current => current === 'sources' ? null : 'sources')}
-                            >
-                                <Plus size={16} />
-                            </button>
-                            <button
-                                type="button"
-                                className="cortex-prompt__tool"
-                                aria-label="Choose model"
-                                aria-expanded={menu === 'models'}
-                                onClick={() => setMenu(current => current === 'models' ? null : 'models')}
-                            >
-                                <Zap size={13} />
-                                <span className="truncate">{models.find(model => model.id === selectedModel)?.label ?? selectedModel ?? 'Model'}</span>
-                                <ChevronDown size={12} />
-                            </button>
-                            {menu === 'sources' && (
-                                <div className="cortex-prompt__menu" role="group" aria-label="Sources">
-                                    {[
-                                        { label: 'Import PDF', icon: Paperclip, action: onUploadPdf },
-                                        { label: 'Upload Folder', icon: FolderPlus, action: () => onToast?.('Folder upload coming soon', 'info') },
-                                        { label: 'Connect Drive', icon: Cloud, action: () => onToast?.('Google Drive integration coming soon', 'info') },
-                                        { label: 'Connect Hub', icon: GraduationCap, action: () => onToast?.('Campus Hub integration coming soon', 'info') },
-                                    ].map(({ label, icon: Icon, action }) => (
-                                        <button key={label} type="button" className="cortex-prompt__option" onClick={() => { setMenu(null); action?.(); }}>
-                                            <Icon size={15} className="shrink-0" />
-                                            {label}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {menu === 'models' && (
-                                <div className="cortex-prompt__menu" role="group" aria-label="Models">
-                                    {[{ id: null, label: 'Default' }, ...models].map(model => (
-                                        <button
-                                            key={model.id ?? 'default'}
-                                            type="button"
-                                            className="cortex-prompt__option"
-                                            aria-pressed={selectedModel === model.id}
-                                            onClick={() => { setSelectedModel(model.id); setMenu(null); inputRef.current?.focus(); }}
-                                        >
-                                            <span className="min-w-0 flex-1">
-                                                <span className="block font-semibold">{model.label}</span>
-                                                {model.description && <span className="block opacity-70">{model.description}</span>}
-                                            </span>
-                                            {selectedModel === model.id && <Check size={13} className="shrink-0" />}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        <button type="button" className="cortex-prompt__tool" onClick={() => onUploadPdf?.()}
+                            aria-label="Import PDF" title="Import PDF">
+                            <Paperclip size={16} />
+                        </button>
                     </PromptBar>
     );
 
@@ -267,7 +177,7 @@ export default function SearchTab({ onToast, onUploadPdf, userStream, savedState
                             <span className="text-synapse-600 dark:text-synapse-400">knowledge</span>
                         </h1>
                         <p className="text-dark-500 dark:text-dark-400 text-sm font-medium text-center mb-7 max-w-lg leading-relaxed">
-                            Ask anything - Cortex searches your entire library using on-device semantic understanding.
+                            {isProject ? 'Find matching passages in the PDFs imported into this project.' : 'Find matching passages in the PDFs imported into your current stream.'}
                         </p>
 
                         <div className="w-full">

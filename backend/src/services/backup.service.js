@@ -1,7 +1,7 @@
 const backupRepo = require('../repositories/backup.repository');
 const syncRepo = require('../repositories/sync.repository');
 const activityLog = require('./activity-log.service');
-const { ApiError } = require('../middleware/errorHandler');
+const { ApiError } = require('../middleware/error-handler');
 const { requireActiveDevice } = require('./device-access.service');
 
 function blobToWire(row) {

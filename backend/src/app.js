@@ -2,8 +2,8 @@ const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const config = require('./config');
-const { apiLimiter } = require('./middleware/rateLimit');
-const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
+const { apiLimiter } = require('./middleware/rate-limit');
+const { errorHandler, notFoundHandler } = require('./middleware/error-handler');
 const { databaseReady } = require('./db/pool');
 
 // Tests and the server entry point can each start their own app instance.

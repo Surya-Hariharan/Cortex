@@ -146,8 +146,7 @@ function deleteSession() {
 const { initKeyStore } = require('./services/storage/keyStore');
 const { initializeDatabase, getDatabase } = require('./services/storage/database');
 const { EmbeddingsEngine } = require('./services/ai/embeddings');
-const { normalizePdf } = require('./services/storage/pdfHandler');
-const { searchLocalPdf } = require('./services/storage/localPdfSearch');
+const { normalizePdf, normalizePdfBytes } = require('./services/storage/pdf-handler');
 const { PeerDiscovery } = require('./services/network/peerDiscovery');
 
 // Optional cloud backend (backend) - never required for the app to run.
@@ -411,6 +410,30 @@ function registerIpcHandlers() {
         }
     });
 
+    ipcMain.handle('auth-change-password', async (_event, body) => {
+        const { current_password: current, new_password: next } = body ?? {};
+        if (typeof current !== 'string' || !current || current.length > 512 || typeof next !== 'string'
+            || !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(next) || Buffer.byteLength(next) > 72) {
+            return { status: 400, data: { detail: 'Use 8 or more characters with uppercase, lowercase and a number, up to 72 bytes.' } };
+        }
+        try {
+            const session = readSession();
+            if (!session || session.guest) return { status: 401, data: { detail: 'Sign in to change your local password.' } };
+            const db = getDatabase();
+            const user = db.getUserByEmail(session.email);
+            if (!(await bcrypt.compare(current, user.password_hash))) {
+                return { status: 401, data: { detail: 'Incorrect current password.' } };
+            }
+            const hash = await bcrypt.hash(next, 12);
+            if (readSession()?.id !== user.id || !db.updateLocalPassword(user.id, user.password_hash, hash)) {
+                return { status: 409, data: { detail: 'Your account changed. Sign in and try again.' } };
+            }
+            return { status: 200 };
+        } catch {
+            return { status: 500, data: { detail: 'Could not update the local password.' } };
+        }
+    });
+
     // Forgot password is removed in local-first, return not supported
     ipcMain.handle('auth-forgot-password', async () => {
         return { status: 400, data: { detail: 'Password reset is not available in local-first mode. Please remember your password.' } };
@@ -539,6 +562,11 @@ function registerIpcHandlers() {
     ipcMain.handle('cloud-preferences-set', authedCloudHandler((accessToken, _session, preferences) => cloudClient.setPreferences(accessToken, preferences)));
     ipcMain.handle('cloud-subscription-get', authedCloudHandler((accessToken) => cloudClient.getSubscription(accessToken)));
 
+    ipcMain.handle('cloud-rag-list-libraries', authedCloudHandler((token) => cloudClient.listRagLibraries(token)));
+    ipcMain.handle('cloud-rag-create-library', authedCloudHandler((token, _session, name) => cloudClient.createRagLibrary(token, name)));
+    ipcMain.handle('cloud-rag-list-streams', authedCloudHandler((token, _session, id) => cloudClient.listRagStreams(token, id)));
+    ipcMain.handle('cloud-rag-create-stream', authedCloudHandler((token, _session, id, input) => cloudClient.createRagStream(token, id, input)));
+
     // ── Sync ──────────────────────────────────────────────────────────────
     ipcMain.handle('cloud-sync-now', async () => syncEngine.runSync({ trigger: 'manual' }));
     ipcMain.handle('cloud-sync-status', async () => {
@@ -613,19 +641,60 @@ function registerIpcHandlers() {
     ipcMain.handle('zoom-get', () => mainWindow ? Math.round(mainWindow.webContents.getZoomFactor() * 100) : 100);
 
     // ── Search ──────────────────────────────────────────────────────────────
-    function pdfScope(stream) {
+    function localDocumentOwner() {
         const ownerId = readSessionRecord()?.localOwnerId;
-        if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Sign in with your local Cortex account to use the document library.');
+        if (!Number.isSafeInteger(ownerId) || ownerId < 1 || !getDatabase()?.getUserById(ownerId)) {
+            throw new Error('Sign in with your local Cortex account to use the document library.');
+        }
+        return ownerId;
+    }
+
+    function pdfScope(stream) {
+        const ownerId = localDocumentOwner();
         const streamId = stream ?? 'general';
         if (typeof streamId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(streamId)) throw new Error('Invalid document stream.');
+        if (streamId.startsWith('project-') && !getDatabase().hasLocalProject(ownerId, streamId.slice('project-'.length))) {
+            throw new Error('Project not found.');
+        }
         return { ownerId, streamId };
     }
+
+    function projectTitle(value) {
+        if (typeof value !== 'string' || !value.trim() || value.trim().length > 120) throw new Error('Enter a project name up to 120 characters.');
+        return value.trim();
+    }
+
+    function localProjectRequest(action) {
+        return async (_event, ...args) => {
+            try { return await action(getDatabase(), localDocumentOwner(), ...args); }
+            catch (error) { return { error: error.message }; }
+        };
+    }
+
+    ipcMain.handle('list-local-projects', localProjectRequest((db, ownerId) => ({ projects: db.listLocalProjects(ownerId) })));
+    ipcMain.handle('create-local-project', localProjectRequest((db, ownerId, title) => ({
+        project: db.createLocalProject(ownerId, projectTitle(title)),
+    })));
+    ipcMain.handle('rename-local-project', localProjectRequest((db, ownerId, id, title) => {
+        if (typeof id !== 'string' || !db.renameLocalProject(ownerId, id, projectTitle(title))) throw new Error('Project not found.');
+        return { renamed: true };
+    }));
+    ipcMain.handle('delete-local-project', localProjectRequest(async (db, ownerId, id) => {
+        if (typeof id !== 'string' || !db.hasLocalProject(ownerId, id)) throw new Error('Project not found.');
+        const { response } = await dialog.showMessageBox(mainWindow, {
+            type: 'warning', message: 'Delete this project and its imported PDFs?',
+            buttons: ['Cancel', 'Delete'], defaultId: 0, cancelId: 0,
+        });
+        if (response !== 1) return { canceled: true };
+        if (localDocumentOwner() !== ownerId) throw new Error('The local account changed during deletion.');
+        return { deleted: db.deleteLocalProject(ownerId, id) };
+    }));
 
     ipcMain.handle('search', async (_event, query, stream) => {
         try {
             if (typeof query !== 'string' || !query.trim() || query.length > 2000) throw new Error('Enter a search query of up to 2,000 characters.');
             const { ownerId, streamId } = pdfScope(stream);
-            return { results: searchLocalPdf(query, getDatabase().localPdfChunks(ownerId, streamId)) };
+            return { results: getDatabase().searchLocalPdfs(ownerId, streamId, query) };
         } catch (e) { return { error: e.message }; }
     });
 
@@ -645,7 +714,7 @@ function registerIpcHandlers() {
 
             const filePath = result.filePaths[0];
             const pdf = await normalizePdf(filePath);
-            if (readSessionRecord()?.localOwnerId !== ownerId) throw new Error('The local account changed during import.');
+            if (pdfScope(streamId).ownerId !== ownerId) throw new Error('The local account changed during import.');
             const title = path.parse(filePath).name;
             const saved = db.saveLocalPdf(ownerId, streamId, title, pdf);
             return { success: true, title, chunks: pdf.chunks.length, source: 'local', duplicate: saved.duplicate,
@@ -665,7 +734,7 @@ function registerIpcHandlers() {
                 filters: [{ name: 'PDF documents', extensions: ['pdf'] }],
             });
             if (result.canceled || !result.filePath) return { canceled: true };
-            if (readSessionRecord()?.localOwnerId !== ownerId) throw new Error('The local account changed during export.');
+            if (pdfScope(streamId).ownerId !== ownerId) throw new Error('The local account changed during export.');
             await fs.promises.writeFile(result.filePath, pdf.original);
             return { success: true };
         } catch (e) { return { error: e.message }; }
@@ -676,6 +745,23 @@ function registerIpcHandlers() {
             const { ownerId, streamId } = pdfScope(stream);
             return { documents: getDatabase().listLocalPdfs(ownerId, streamId) };
         } catch (e) { return { error: e.message }; }
+    });
+
+    ipcMain.handle('reindex-local-pdf', async (_event, sourceId, stream) => {
+        if (pdfImportInProgress) return { error: 'PDF processing is already running.' };
+        pdfImportInProgress = true;
+        try {
+            const { ownerId, streamId } = pdfScope(stream);
+            if (!Number.isSafeInteger(sourceId) || sourceId < 1) throw new Error('Invalid PDF.');
+            const db = getDatabase();
+            const source = db.getLocalPdf(ownerId, streamId, sourceId);
+            if (!source) throw new Error('PDF not found.');
+            const pdf = await normalizePdfBytes(source.original);
+            if (pdfScope(streamId).ownerId !== ownerId) throw new Error('The local account changed during indexing.');
+            if (!db.reindexLocalPdf(ownerId, streamId, sourceId, pdf)) throw new Error('PDF not found.');
+            return { success: true, pagesNeedingReview: pdf.pagesNeedingReview };
+        } catch (error) { return { error: error.message }; }
+        finally { pdfImportInProgress = false; }
     });
 
     let pdfDeleteInProgress = false;

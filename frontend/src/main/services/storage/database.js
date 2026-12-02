@@ -1,8 +1,9 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { encryptText, decryptText, encryptEmbedding, decryptEmbedding, _encryptBuffer, _decryptBuffer } = require('./encryption');
+const { encryptText, decryptText, _encryptBuffer, _decryptBuffer } = require('./encryption');
 const { getMasterKey } = require('./keyStore');
+const { createPdfTokenHasher } = require('./local-pdf-search');
 
 let db = null;
 
@@ -18,6 +19,95 @@ function noteSyncValue(row) {
 
 function pageSyncValue(row) {
     return { title: row.title, content: decryptText(row.content), parentId: row.parent_id };
+}
+
+function initializePdfStorage(database) {
+    database.transaction(() => {
+        const legacy = database.pragma('table_info(local_pdf_sources)').some(column => column.name === 'original');
+        if (legacy) {
+            database.exec(`
+                ALTER TABLE local_pdf_chunks RENAME TO legacy_pdf_chunks;
+                ALTER TABLE local_pdf_sources RENAME TO legacy_pdf_sources;
+            `);
+        }
+        database.exec(`
+            CREATE TABLE IF NOT EXISTS local_pdf_originals (
+                owner_id INTEGER NOT NULL REFERENCES users(id),
+                checksum TEXT NOT NULL,
+                original BLOB NOT NULL,
+                PRIMARY KEY (owner_id, checksum)
+            ) WITHOUT ROWID;
+
+            CREATE TABLE IF NOT EXISTS local_pdf_sources (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                owner_id INTEGER NOT NULL REFERENCES users(id),
+                stream TEXT NOT NULL,
+                checksum TEXT NOT NULL,
+                title TEXT NOT NULL,
+                original_size INTEGER NOT NULL CHECK (original_size > 0),
+                pages_needing_review TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (owner_id, stream, checksum),
+                FOREIGN KEY (owner_id, checksum) REFERENCES local_pdf_originals(owner_id, checksum)
+            );
+            CREATE INDEX IF NOT EXISTS idx_local_pdf_source_original ON local_pdf_sources(owner_id, checksum);
+            CREATE TRIGGER IF NOT EXISTS delete_unreferenced_pdf_original AFTER DELETE ON local_pdf_sources
+            WHEN NOT EXISTS (SELECT 1 FROM local_pdf_sources WHERE owner_id = OLD.owner_id AND checksum = OLD.checksum)
+            BEGIN
+                DELETE FROM local_pdf_originals WHERE owner_id = OLD.owner_id AND checksum = OLD.checksum;
+            END;
+
+            CREATE TABLE IF NOT EXISTS local_pdf_chunks (
+                source_id INTEGER NOT NULL REFERENCES local_pdf_sources(id) ON DELETE CASCADE,
+                ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+                page_number INTEGER NOT NULL CHECK (page_number >= 1),
+                content TEXT NOT NULL,
+                PRIMARY KEY (source_id, ordinal)
+            );
+
+            CREATE TABLE IF NOT EXISTS local_pdf_terms (
+                token BLOB NOT NULL,
+                source_id INTEGER NOT NULL,
+                ordinal INTEGER NOT NULL,
+                PRIMARY KEY (token, source_id, ordinal),
+                FOREIGN KEY (source_id, ordinal) REFERENCES local_pdf_chunks(source_id, ordinal) ON DELETE CASCADE
+            ) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS idx_local_pdf_terms_chunk ON local_pdf_terms(source_id, ordinal);
+        `);
+        if (!legacy) return;
+
+        database.exec(`
+            INSERT INTO local_pdf_originals (owner_id, checksum, original)
+                SELECT owner_id, checksum, original
+                FROM legacy_pdf_sources
+                WHERE id IN (SELECT MIN(id) FROM legacy_pdf_sources GROUP BY owner_id, checksum);
+            INSERT INTO local_pdf_sources (id, owner_id, stream, checksum, title, original_size, pages_needing_review, created_at)
+                SELECT id, owner_id, stream, checksum, title, original_size, pages_needing_review, created_at
+                FROM legacy_pdf_sources;
+            INSERT INTO local_pdf_chunks SELECT * FROM legacy_pdf_chunks;
+            INSERT INTO sqlite_sequence (name, seq)
+                SELECT 'local_pdf_sources', 0 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'local_pdf_sources');
+            UPDATE sqlite_sequence SET seq = MAX(seq, COALESCE(
+                (SELECT seq FROM sqlite_sequence WHERE name = 'legacy_pdf_sources'), 0
+            )) WHERE name = 'local_pdf_sources';
+            DROP TABLE legacy_pdf_chunks;
+            DROP TABLE legacy_pdf_sources;
+        `);
+        const chunks = database.prepare(`
+            SELECT c.rowid AS cursor, c.source_id, c.ordinal, c.content, s.owner_id, s.stream
+            FROM local_pdf_chunks c JOIN local_pdf_sources s ON s.id = c.source_id
+            WHERE c.rowid > ? ORDER BY c.rowid LIMIT 256
+        `);
+        const insert = database.prepare('INSERT INTO local_pdf_terms (token, source_id, ordinal) VALUES (?, ?, ?)');
+        let cursor = 0;
+        for (let batch = chunks.all(cursor); batch.length; batch = chunks.all(cursor)) {
+            for (const chunk of batch) {
+                const hash = createPdfTokenHasher(chunk.owner_id, chunk.stream);
+                for (const token of hash(decryptText(chunk.content))) insert.run(token, chunk.source_id, chunk.ordinal);
+            }
+            cursor = batch[batch.length - 1].cursor;
+        }
+    }).immediate();
 }
 
 /**
@@ -119,27 +209,21 @@ function initializeDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_documents_subject ON documents(subject);
     CREATE INDEX IF NOT EXISTS idx_embeddings_doc_id ON embeddings(doc_id);
 
-    CREATE TABLE IF NOT EXISTS local_pdf_sources (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      owner_id INTEGER NOT NULL REFERENCES users(id),
-      stream TEXT NOT NULL,
-      checksum TEXT NOT NULL,
+    CREATE TABLE IF NOT EXISTS local_projects (
+      id TEXT PRIMARY KEY,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
-      original BLOB NOT NULL,
-      original_size INTEGER NOT NULL CHECK (original_size > 0),
-      pages_needing_review TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE (owner_id, stream, checksum)
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-
-    CREATE TABLE IF NOT EXISTS local_pdf_chunks (
-      source_id INTEGER NOT NULL REFERENCES local_pdf_sources(id) ON DELETE CASCADE,
-      ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
-      page_number INTEGER NOT NULL CHECK (page_number >= 1),
-      content TEXT NOT NULL,
-      PRIMARY KEY (source_id, ordinal)
-    );
+    CREATE INDEX IF NOT EXISTS idx_local_projects_owner ON local_projects(owner_id, created_at);
   `);
+    try {
+        initializePdfStorage(db);
+    } catch (error) {
+        db.close();
+        db = null;
+        throw error;
+    }
 
     // Additive columns for optional cloud sync - better-sqlite3 has no
     // "ALTER TABLE ... ADD COLUMN IF NOT EXISTS", so guard with a
@@ -176,44 +260,97 @@ class DatabaseWrapper {
         this.db = database;
     }
 
+    listLocalProjects(ownerId) {
+        return this.db.prepare('SELECT id, title, created_at FROM local_projects WHERE owner_id = ? ORDER BY created_at DESC, rowid DESC')
+            .all(ownerId).map((row) => ({ ...row, title: decryptText(row.title), stream: `project-${row.id}` }));
+    }
+
+    hasLocalProject(ownerId, id) {
+        return Boolean(this.db.prepare('SELECT 1 FROM local_projects WHERE owner_id = ? AND id = ?').get(ownerId, id));
+    }
+
+    createLocalProject(ownerId, title) {
+        const id = crypto.randomUUID();
+        this.db.prepare('INSERT INTO local_projects (id, owner_id, title) VALUES (?, ?, ?)').run(id, ownerId, encryptText(title));
+        return { id, title, stream: `project-${id}` };
+    }
+
+    renameLocalProject(ownerId, id, title) {
+        return this.db.prepare('UPDATE local_projects SET title = ? WHERE owner_id = ? AND id = ?')
+            .run(encryptText(title), ownerId, id).changes > 0;
+    }
+
+    deleteLocalProject(ownerId, id) {
+        return this.db.transaction(() => {
+            const removed = this.db.prepare('DELETE FROM local_projects WHERE owner_id = ? AND id = ?').run(ownerId, id);
+            if (!removed.changes) return false;
+            this.db.prepare('DELETE FROM local_pdf_sources WHERE owner_id = ? AND stream = ?').run(ownerId, `project-${id}`);
+            return true;
+        })();
+    }
+
     saveLocalPdf(ownerId, stream, title, pdf) {
         const findSource = this.db.prepare(
             'SELECT id FROM local_pdf_sources WHERE owner_id = ? AND stream = ? AND checksum = ?'
         );
         const insertSource = this.db.prepare(`
-            INSERT INTO local_pdf_sources (owner_id, stream, checksum, title, original, original_size, pages_needing_review)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        `);
-        const insertChunk = this.db.prepare(`
-            INSERT INTO local_pdf_chunks (source_id, ordinal, page_number, content) VALUES (?, ?, ?, ?)
+            INSERT INTO local_pdf_sources (owner_id, stream, checksum, title, original_size, pages_needing_review)
+            VALUES (?, ?, ?, ?, ?, ?)
         `);
         return this.db.transaction(() => {
             const existing = findSource.get(ownerId, stream, pdf.checksum);
             if (existing) return { id: existing.id, duplicate: true };
-            const source = insertSource.run(ownerId, stream, pdf.checksum, encryptText(title),
-                _encryptBuffer(pdf.original, getMasterKey()), pdf.original.length, JSON.stringify(pdf.pagesNeedingReview));
-            for (const chunk of pdf.chunks) {
-                insertChunk.run(source.lastInsertRowid, chunk.chunkIndex, chunk.pageNumber, encryptText(chunk.content));
+            if (!this.db.prepare('SELECT 1 FROM local_pdf_originals WHERE owner_id = ? AND checksum = ?').get(ownerId, pdf.checksum)) {
+                this.db.prepare('INSERT INTO local_pdf_originals (owner_id, checksum, original) VALUES (?, ?, ?)')
+                    .run(ownerId, pdf.checksum, _encryptBuffer(pdf.original, getMasterKey()));
             }
+            const source = insertSource.run(ownerId, stream, pdf.checksum, encryptText(title),
+                pdf.original.length, JSON.stringify(pdf.pagesNeedingReview));
+            this.#insertPdfChunks(ownerId, stream, source.lastInsertRowid, pdf.chunks);
             return { id: source.lastInsertRowid, duplicate: false };
         }).immediate();
     }
 
-    *localPdfChunks(ownerId, stream) {
-        const rows = this.db.prepare(`
-            SELECT s.id, s.title, c.ordinal, c.page_number, c.content
-            FROM local_pdf_sources s JOIN local_pdf_chunks c ON c.source_id = s.id
-            WHERE s.owner_id = ? AND s.stream = ?
-        `).iterate(ownerId, stream);
-        for (const row of rows) {
-            yield { docId: row.id, title: decryptText(row.title), content: decryptText(row.content),
-                pageNumber: row.page_number, chunkIndex: row.ordinal };
+    #insertPdfChunks(ownerId, stream, sourceId, chunks) {
+        const hash = createPdfTokenHasher(ownerId, stream);
+        const insert = this.db.prepare('INSERT INTO local_pdf_chunks (source_id, ordinal, page_number, content) VALUES (?, ?, ?, ?)');
+        const index = this.db.prepare('INSERT INTO local_pdf_terms (token, source_id, ordinal) VALUES (?, ?, ?)');
+        for (const chunk of chunks) {
+            insert.run(sourceId, chunk.chunkIndex, chunk.pageNumber, encryptText(chunk.content));
+            for (const token of hash(chunk.content)) index.run(token, sourceId, chunk.chunkIndex);
         }
+    }
+
+    searchLocalPdfs(ownerId, stream, query) {
+        const hashes = createPdfTokenHasher(ownerId, stream)(query);
+        if (!hashes.length) return [];
+        const params = hashes.map(() => '?').join(', ');
+        const rows = this.db.prepare(`
+            WITH ranked AS (
+                SELECT t.source_id, t.ordinal, s.checksum, COUNT(*) AS matched
+                FROM local_pdf_terms t CROSS JOIN local_pdf_sources s ON s.id = t.source_id
+                WHERE t.token IN (${params}) AND s.owner_id = ? AND s.stream = ?
+                GROUP BY t.source_id, t.ordinal
+                ORDER BY matched DESC, s.checksum, t.ordinal
+                LIMIT 5
+            )
+            SELECT s.id, s.title, c.ordinal, c.page_number, c.content, r.matched
+            FROM ranked r
+            JOIN local_pdf_sources s ON s.id = r.source_id
+            JOIN local_pdf_chunks c ON c.source_id = r.source_id AND c.ordinal = r.ordinal
+            ORDER BY r.matched DESC, r.checksum, r.ordinal
+        `).all(...hashes, ownerId, stream);
+        return rows.map(row => ({
+            docId: row.id, title: decryptText(row.title), content: decryptText(row.content),
+            pageNumber: row.page_number, chunkIndex: row.ordinal, score: row.matched / hashes.length,
+        }));
     }
 
     getLocalPdf(ownerId, stream, sourceId) {
         const row = this.db.prepare(`
-            SELECT title, original FROM local_pdf_sources WHERE owner_id = ? AND stream = ? AND id = ?
+            SELECT s.title, o.original FROM local_pdf_sources s
+            JOIN local_pdf_originals o ON o.owner_id = s.owner_id AND o.checksum = s.checksum
+            WHERE s.owner_id = ? AND s.stream = ? AND s.id = ?
         `).get(ownerId, stream, sourceId);
         if (!row) return null;
         return { title: decryptText(row.title), original: _decryptBuffer(row.original, getMasterKey()) };
@@ -240,6 +377,19 @@ class DatabaseWrapper {
             .run(ownerId, stream, sourceId).changes > 0;
     }
 
+    reindexLocalPdf(ownerId, stream, sourceId, pdf) {
+        return this.db.transaction(() => {
+            const updated = this.db.prepare(`
+                UPDATE local_pdf_sources SET pages_needing_review = ?
+                WHERE owner_id = ? AND stream = ? AND id = ? AND checksum = ?
+            `).run(JSON.stringify(pdf.pagesNeedingReview), ownerId, stream, sourceId, pdf.checksum);
+            if (!updated.changes) return false;
+            this.db.prepare('DELETE FROM local_pdf_chunks WHERE source_id = ?').run(sourceId);
+            this.#insertPdfChunks(ownerId, stream, sourceId, pdf.chunks);
+            return true;
+        })();
+    }
+
     // ── Users ─────────────────────────────────────────────────────────────
 
     createUser(email, passwordHash, fullName) {
@@ -258,22 +408,9 @@ class DatabaseWrapper {
         return this.db.prepare('SELECT id, email, full_name FROM users WHERE id = ?').get(id);
     }
 
-    getAllEmbeddings() {
-        const rows = this.db.prepare(`
-      SELECT e.id, e.doc_id, e.vector, d.title, d.subject, d.content, d.chunk_index
-      FROM embeddings e
-      JOIN documents d ON e.doc_id = d.id
-    `).all();
-
-        return rows.map((row) => ({
-            id: row.id,
-            docId: row.doc_id,
-            vector: decryptEmbedding(row.vector),
-            title: row.title,
-            subject: row.subject,
-            content: decryptText(row.content),
-            chunkIndex: row.chunk_index,
-        }));
+    updateLocalPassword(id, previousHash, newHash) {
+        return this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?')
+            .run(newHash, id, previousHash).changes > 0;
     }
 
     getStats() {
@@ -285,27 +422,6 @@ class DatabaseWrapper {
             embeddings: embCount.count,
             subjects: subjects.map((s) => s.subject),
         };
-    }
-
-    insertBatch(documents) {
-        const insertDoc = this.db.prepare(
-            'INSERT INTO documents (title, subject, content, chunk_index) VALUES (?, ?, ?, ?)'
-        );
-        const insertEmb = this.db.prepare(
-            'INSERT INTO embeddings (doc_id, vector) VALUES (?, ?)'
-        );
-
-        const transaction = this.db.transaction((docs) => {
-            for (const doc of docs) {
-                const result = insertDoc.run(doc.title, doc.subject, encryptText(doc.content), doc.chunkIndex || 0);
-                if (doc.vector) {
-                    const buffer = encryptEmbedding(doc.vector);
-                    insertEmb.run(result.lastInsertRowid, buffer);
-                }
-            }
-        });
-
-        transaction(documents);
     }
 
     // ── Notes & Deadlines ─────────────────────────────────────────────────

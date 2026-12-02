@@ -1,5 +1,5 @@
 const authService = require('../services/auth.service');
-const { asyncHandler } = require('../utils/asyncHandler');
+const { asyncHandler } = require('../utils/async-handler');
 
 const register = asyncHandler(async (req, res) => {
     const result = await authService.register(req.body);

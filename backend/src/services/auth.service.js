@@ -7,7 +7,7 @@ const emailService = require('./email.service');
 // destructured const would capture the original function reference at
 // require-time, before any spy is installed (see tests/unit/auth.service.test.js).
 const supabase = require('../config/supabase');
-const { ApiError } = require('../middleware/errorHandler');
+const { ApiError } = require('../middleware/error-handler');
 const logger = require('../utils/logger');
 
 function publicUser(user, fallbackFullName) {

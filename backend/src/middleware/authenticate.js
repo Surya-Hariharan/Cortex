@@ -1,5 +1,5 @@
-const { verifySupabaseAccessToken } = require('../utils/supabaseToken');
-const { ApiError } = require('./errorHandler');
+const { verifySupabaseAccessToken } = require('../utils/supabase-token');
+const { ApiError } = require('./error-handler');
 
 async function authenticate(req, res, next) {
     const header = req.headers.authorization || '';

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { backendStatus, system as systemApi } from '../services/api.js';
+import { backendStatus } from '../services/api.js';
 import { saveLocalIdentity, clearLocalIdentity, getMeshConsent, setMeshConsent as persistMeshConsent } from '../services/offline/offlineIdentity.js';
 import { meshController } from '../services/mesh/meshController.js';
 
@@ -39,7 +39,6 @@ export const CoreProvider = ({ children }) => {
     const [isInternetOnline, setIsInternetOnline] = useState(true);
 
     // ── Privacy Mode ──────────────────────────────────────────────────────────
-    const [privacyMode, setPrivacyModeState] = useState(false);
 
     // ── App Mode (ONLINE / OFFLINE) ────────────────────────────────────────────
     const [appMode, setAppMode] = useState('ONLINE');
@@ -206,15 +205,6 @@ export const CoreProvider = ({ children }) => {
         window.electronAPI?.logout?.();
     };
 
-    const togglePrivacyMode = async () => {
-        try {
-            const res = await systemApi.setPrivacy(!privacyMode);
-            setPrivacyModeState(res.privacy_mode ?? !privacyMode);
-        } catch {
-            setPrivacyModeState(prev => !prev);
-        }
-    };
-
     const value = {
         isAuthenticated, startupState, cloudStatus,
         username, setUsername,
@@ -225,7 +215,6 @@ export const CoreProvider = ({ children }) => {
         offlineEngineReady,
         appMode, setAppMode,
         meshEnabled, toggleMeshConsent,
-        privacyMode, togglePrivacyMode,
         toast, setToast, showToast,
         userStream, setUserStream,
         login, logout

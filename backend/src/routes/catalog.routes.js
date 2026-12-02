@@ -3,8 +3,8 @@ const { createClient } = require('@supabase/supabase-js');
 const { z } = require('zod');
 const config = require('../config');
 const { authenticate } = require('../middleware/authenticate');
-const { ApiError } = require('../middleware/errorHandler');
-const { asyncHandler } = require('../utils/asyncHandler');
+const { ApiError } = require('../middleware/error-handler');
+const { asyncHandler } = require('../utils/async-handler');
 
 const name = z.string().trim().min(1).max(120);
 const libraryInput = z.object({ name }).strict();

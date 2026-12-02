@@ -1,5 +1,5 @@
 const usersService = require('../services/users.service');
-const { asyncHandler } = require('../utils/asyncHandler');
+const { asyncHandler } = require('../utils/async-handler');
 
 const getMe = asyncHandler(async (req, res) => {
     res.status(200).json(await usersService.getMe(req.user.id));

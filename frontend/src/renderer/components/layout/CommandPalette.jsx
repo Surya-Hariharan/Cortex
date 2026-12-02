@@ -10,10 +10,7 @@ import {
     ArrowRight,
     Command,
     CornerDownLeft,
-    Hash,
-    Zap,
-    Upload,
-    Plus
+    Upload
 } from 'lucide-react';
 
 const COMMANDS = [
@@ -27,15 +24,9 @@ const COMMANDS = [
     // Actions
     { id: 'act-search', label: 'Search Knowledge Base', section: 'Actions', icon: <Search size={16} />, action: 'navigate', target: 'knowledge' },
     { id: 'act-upload', label: 'Upload PDF', section: 'Actions', icon: <Upload size={16} />, action: 'upload' },
-    { id: 'act-note', label: 'Create New Note', section: 'Actions', icon: <Plus size={16} />, action: 'navigate', target: 'workspace' },
-    { id: 'act-group', label: 'Open Study Groups', section: 'Actions', icon: <Users size={16} />, action: 'navigate', target: 'campus' },
-    // AI
-    { id: 'ai-summarize', label: 'Summarize Document', section: 'AI Actions', icon: <Zap size={16} />, action: 'toast', message: 'AI Summarize: Select a document first' },
-    { id: 'ai-quiz', label: 'Generate Quiz', section: 'AI Actions', icon: <Hash size={16} />, action: 'toast', message: 'AI Quiz: Select a document first' },
-    { id: 'ai-flashcards', label: 'Create Flashcards', section: 'AI Actions', icon: <FileText size={16} />, action: 'toast', message: 'AI Flashcards: Select a document first' },
 ];
 
-export default function CommandPalette({ isOpen, onClose, onNavigate, onUploadPdf, onToast }) {
+export default function CommandPalette({ isOpen, onClose, onNavigate, onUploadPdf }) {
     const [query, setQuery] = useState('');
     const inputRef = useRef(null);
 
@@ -64,7 +55,6 @@ export default function CommandPalette({ isOpen, onClose, onNavigate, onUploadPd
     const executeCommand = (cmd) => {
         if (cmd.action === 'navigate') onNavigate?.(cmd.target);
         else if (cmd.action === 'upload') onUploadPdf?.();
-        else if (cmd.action === 'toast') onToast?.(cmd.message);
         onClose();
     };
 

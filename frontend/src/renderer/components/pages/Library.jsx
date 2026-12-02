@@ -107,9 +107,9 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
 
     async function handleReindex(id) {
         try {
-            await docsApi.reindex(id);
-            onToast?.('Reindexing started', 'success');
-            setTimeout(loadDocuments, 2000);
+            const result = await docsApi.reindex(id, userStream);
+            onToast?.(result.pagesNeedingReview.length ? 'Text reindexed. Some pages still need OCR or review.' : 'PDF reindexed.', 'success');
+            await loadDocuments();
         } catch (err) {
             onToast?.(`Reindex failed: ${err.message}`, 'error');
         }
@@ -338,8 +338,8 @@ export default function Library({ onUploadPdf, onToast, userStream }) {
                                                         </td>
                                                         <td className="px-5 py-3.5 text-right">
                                                             <div className="flex items-center justify-end gap-1.5">
-                                                                {file.status === 'failed' && (
-                                                                    <button type="button" onClick={() => handleReindex(file.id)} className="h-8 w-8 inline-flex items-center justify-center hover:bg-white dark:hover:bg-dark-700 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-dark-600 transition-all text-amber-400 hover:text-amber-600 opacity-0 group-hover:opacity-100" title="Reindex">
+                                                                {file.type === 'pdf' && (
+                                                                    <button type="button" onClick={() => handleReindex(file.id)} className="h-8 w-8 inline-flex items-center justify-center hover:bg-white dark:hover:bg-dark-700 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-dark-600 transition-all text-amber-400 hover:text-amber-600 opacity-0 group-hover:opacity-100" title="Reindex PDF" aria-label="Reindex PDF">
                                                                         <RefreshCw size={14} />
                                                                     </button>
                                                                 )}

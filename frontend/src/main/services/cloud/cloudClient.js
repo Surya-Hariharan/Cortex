@@ -289,7 +289,27 @@ function markAllNotificationsRead(accessToken) {
     return request('/api/v1/notifications/read-all', { method: 'PATCH', accessToken });
 }
 
+function listRagLibraries(accessToken) {
+    return request('/api/v1/rag/libraries', { accessToken });
+}
+
+function createRagLibrary(accessToken, name) {
+    return request('/api/v1/rag/libraries', { method: 'POST', accessToken, body: { name } });
+}
+
+function listRagStreams(accessToken, libraryId) {
+    return request(`/api/v1/rag/libraries/${encodeURIComponent(libraryId)}/streams`, { accessToken });
+}
+
+function createRagStream(accessToken, libraryId, input) {
+    return request(`/api/v1/rag/libraries/${encodeURIComponent(libraryId)}/streams`, { method: 'POST', accessToken, body: input });
+}
+
 module.exports = {
+    listRagLibraries,
+    createRagLibrary,
+    listRagStreams,
+    createRagStream,
     checkStatus,
     isConfigured,
     register,

@@ -11,6 +11,35 @@ const { withValidAccessToken } = require('../src/main/services/cloud/cloudSessio
 const tokens = require('../src/main/services/storage/cloudTokenStore');
 const keyStore = require('../src/main/services/storage/keyStore');
 
+test('cloud catalog requests forward the account token and match the catalog API routes', async (t) => {
+    const previous = process.env.CORTEX_CLOUD_API_URL;
+    const requests = [];
+    const server = createServer(async (req, res) => {
+        let body = '';
+        for await (const data of req) body += data;
+        requests.push({ method: req.method, path: req.url, token: req.headers.authorization, body: body && JSON.parse(body) });
+        res.end('{}');
+    }).listen(0, '127.0.0.1');
+    t.after(async () => {
+        if (previous === undefined) delete process.env.CORTEX_CLOUD_API_URL;
+        else process.env.CORTEX_CLOUD_API_URL = previous;
+        await new Promise(resolve => server.close(resolve));
+    });
+    await once(server, 'listening');
+    process.env.CORTEX_CLOUD_API_URL = `http://127.0.0.1:${server.address().port}`;
+    await cloudClient.listRagLibraries('fixture');
+    await cloudClient.createRagLibrary('fixture', 'Engineering');
+    await cloudClient.listRagStreams('fixture', 'library-id');
+    await cloudClient.createRagStream('fixture', 'library-id', { name: 'Physics', slug: 'physics' });
+    const root = '/api/v1/rag/libraries';
+    assert.deepEqual(requests, [
+        { method: 'GET', path: root, token: 'Bearer fixture', body: '' },
+        { method: 'POST', path: root, token: 'Bearer fixture', body: { name: 'Engineering' } },
+        { method: 'GET', path: `${root}/library-id/streams`, token: 'Bearer fixture', body: '' },
+        { method: 'POST', path: `${root}/library-id/streams`, token: 'Bearer fixture', body: { name: 'Physics', slug: 'physics' } },
+    ]);
+});
+
 test('desktop distinguishes a ready cloud API, a database outage and a missing readiness route', async (t) => {
     const savedUrl = process.env.CORTEX_CLOUD_API_URL;
     delete process.env.CORTEX_CLOUD_API_URL;

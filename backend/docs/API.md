@@ -1,6 +1,6 @@
 # Cloud API reference
 
-[Make a request](#make-a-request) · [Accounts](#accounts) · [Sync and backup](#sync-and-backup) · [Collaboration and notifications](#collaboration-and-notifications)
+[Make a request](#make-a-request) · [Accounts](#accounts) · [Sync and backup](#sync-and-backup) · [Collaboration and notifications](#collaboration-and-notifications) · [Desktop API mappings](#desktop-api-mappings)
 
 ## Make a request
 
@@ -72,5 +72,20 @@ A device contains `fingerprint` and `name`, with optional `platform` and `public
 | `GET /notifications` | Optional `unread=true` filter. |
 | `PATCH /notifications/:id/read` and `PATCH /notifications/read-all` | Mark one or all notifications read. |
 | `POST /notifications/push-tokens` and `DELETE /notifications/push-tokens/:id` | Register with `{ deviceId, platform, token }` or delete a token. |
+
+## Desktop API mappings
+
+| Desktop action | Electron API | Storage or HTTP API |
+| --- | --- | --- |
+| Change a local password | `authChangePassword` | Verifies the current password and updates the signed-in account's bcrypt hash. |
+| List or mark cloud notifications read | `cloudNotificationsList`, `cloudNotificationsMarkRead` | `GET /api/v1/notifications` and `PATCH /api/v1/notifications/:id/read`. |
+| Create, list, rename, or delete a project | `createLocalProject`, `listLocalProjects`, `renameLocalProject`, `deleteLocalProject` | Account-scoped SQLite projects. Deleting a project also deletes its imported PDFs after confirmation. |
+| Search personal or project PDFs | `search` | SQLite keyword index with keyed term hashes scoped to the account and stream or project. Results include PDF page numbers. |
+| Import, list, export, reindex, or delete PDFs | `uploadPdf`, `listLocalPdfs`, `saveOriginalPdf`, `reindexLocalPdf`, `deleteLocalPdf` | SQLite stores one encrypted original per account and PDF checksum. Each link keeps its own title, page chunks, and review status. Reindexing replaces the link's chunks and index entries atomically. |
+| List or create a cloud library | `cloudRagListLibraries`, `cloudRagCreateLibrary` | `GET` and `POST /api/v1/rag/libraries` under the user's Supabase JWT. |
+| List or create a cloud stream | `cloudRagListStreams`, `cloudRagCreateStream` | `GET` and `POST /api/v1/rag/libraries/:libraryId/streams` under the user's Supabase JWT. |
+| Refresh PDF and engine status | `listLocalPdfs`, `getPerfStats` | SQLite and the desktop embedding engine. |
+
+The cloud catalog manages library and stream metadata. Cloud PDF indexing, generated answers, public campus sharing, and peer document transfer require additional services. Navigation, display filters, and window controls run on the desktop.
 
 See the [security model](SECURITY.md) and [database reference](DATABASE.md).

@@ -29,7 +29,7 @@ async function readPdf(filePath) {
 
 function extractPages(original) {
     return new Promise((resolve, reject) => {
-        const worker = new Worker(require.resolve('./pdfWorker'), {
+        const worker = new Worker(require.resolve('./pdf-worker'), {
             workerData: original,
             resourceLimits: { maxOldGenerationSizeMb: 192 },
         });
@@ -51,6 +51,10 @@ function extractPages(original) {
 
 async function normalizePdf(filePath) {
     const original = await readPdf(filePath);
+    return normalizePdfBytes(original);
+}
+
+async function normalizePdfBytes(original) {
     const pages = await extractPages(original);
     const chunks = [];
     const pagesNeedingReview = [];
@@ -114,4 +118,4 @@ function chunkText(text, chunkSize = 512, overlap = 50) {
     return chunks;
 }
 
-module.exports = { normalizePdf, chunkText };
+module.exports = { normalizePdf, normalizePdfBytes, chunkText };

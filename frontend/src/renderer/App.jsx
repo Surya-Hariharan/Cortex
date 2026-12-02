@@ -21,10 +21,10 @@ const CreateProjectModal  = lazy(() => import('./components/layout/CreateProject
 import WindowControls from './components/layout/WindowControls';
 import Toast from './components/layout/Toast';
 import PageState from './components/layout/PageState';
-import { projects as projectsApi, getUserId } from './services/api.js';
+import { documents as docsApi, projects as projectsApi } from './services/api.js';
 import { wasStorageHintShown, markStorageHintShown } from './services/offline/offlineIdentity.js';
 import { ensureDeviceProfile } from './services/system/deviceCapability.js';
-import { Search, FileText, Plus, PanelLeftClose, PanelLeft, Monitor, MoreHorizontal, Trash2, Edit, Copy, Folder, FolderPlus, Home, Users, X, Wifi, WifiOff, Info, Loader2 } from 'lucide-react';
+import { Search, FileText, Plus, PanelLeftClose, PanelLeft, Monitor, MoreHorizontal, Trash2, Folder, FolderPlus, Home, Users, X, Wifi, WifiOff, Info, Loader2 } from 'lucide-react';
 import { useCore } from './context/CoreContext';
 
 const TABS = [
@@ -62,7 +62,6 @@ export default function App() {
     } = useCore();
 
     const [activeTab, setActiveTab] = useState('knowledge');
-    const [perfProvider, setPerfProvider] = useState('cpu');
 
     // New UI states
     const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -98,46 +97,43 @@ export default function App() {
         ensureDeviceProfile().catch(() => {});
     }, []);
 
-    // Load projects from backend on auth
     useEffect(() => {
         if (!isAuthenticated) return;
-        const userId = getUserId() || 'local-user';
-        projectsApi.list(userId).then(data => {
-            if (Array.isArray(data)) setProjects(data);
-        }).catch(() => {});
+        let current = true;
+        projectsApi.list().then(data => { if (current) setProjects(data); }).catch(() => {});
+        return () => { current = false; };
     }, [isAuthenticated]);
 
     const handleCreateProject = async (name) => {
-        const userId = getUserId() || 'local-user';
         try {
-            const project = await projectsApi.create({ user_id: userId, title: name });
-            setProjects(prev => [project, ...prev]);
+            const project = await projectsApi.create(name);
+            setProjects(prev => [project, ...prev.filter(item => item.id !== project.id)]);
             setActiveProjectId(project.id);
             setActiveTab('project');
-        } catch {
-            const fallback = { id: `p-${Date.now()}`, title: name, chats: [], sources: [], created_at: new Date().toISOString() };
-            setProjects(prev => [fallback, ...prev]);
-            setActiveProjectId(fallback.id);
-            setActiveTab('project');
+            return true;
+        } catch (error) {
+            showToast(error.message, 'error');
         }
     };
 
     const handleRenameProject = async (id, newTitle) => {
-        setProjects(prev => prev.map(p => p.id === id ? { ...p, title: newTitle } : p));
         try {
-            await projectsApi.update(id, { title: newTitle });
-        } catch {
-            // UI already updated optimistically
+            await projectsApi.update(id, newTitle);
+            setProjects(prev => prev.map(p => p.id === id ? { ...p, title: newTitle.trim() } : p));
+            return true;
+        } catch (error) {
+            showToast(error.message, 'error');
         }
     };
 
     const handleDeleteProject = async (id) => {
-        setProjects(prev => prev.filter(p => p.id !== id));
-        setActiveTab('home');
         try {
-            await projectsApi.delete(id);
-        } catch {
-            // Already removed from UI
+            if ((await projectsApi.delete(id))?.deleted) {
+                setProjects(prev => prev.filter(p => p.id !== id));
+                setActiveTab('home');
+            }
+        } catch (error) {
+            showToast(error.message, 'error');
         }
     };
 
@@ -218,20 +214,6 @@ export default function App() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    const perfPollRef = useRef(null);
-    useEffect(() => {
-        const poll = () => {
-            if (window.electronAPI) {
-                window.electronAPI.getPerfStats()
-                    .then((p) => { if (p) setPerfProvider(p.provider); })
-                    .catch(() => { });
-            }
-        };
-        poll();
-        perfPollRef.current = setInterval(poll, 4000);
-        return () => clearInterval(perfPollRef.current);
-    }, []);
-
     const handleStreamSelect = (streamId) => {
         localStorage.setItem('cortex-user-stream', streamId);
         setUserStream(streamId);
@@ -245,10 +227,10 @@ export default function App() {
         setShowStreamSelector(false);
     };
 
-    const uploadPdf = async () => {
+    const uploadPdf = async (stream = userStream) => {
         if (window.electronAPI) {
             try {
-                const result = await window.electronAPI.uploadPdf(userStream);
+                const result = await docsApi.upload(stream);
                 if (result && result.success) {
                     if (result.duplicate) showToast(`"${result.title}" is already in this stream.`);
                     else if (result.pagesNeedingReview?.length) showToast(`Saved "${result.title}". ${result.pagesNeedingReview.length} page(s) need OCR or review.`, 'info');
@@ -257,8 +239,8 @@ export default function App() {
                 } else if (result && result.error) {
                     showToast(result.error, 'error');
                 }
-            } catch {
-                showToast('Could not import the PDF.', 'error');
+            } catch (error) {
+                showToast(error.message || 'Could not import the PDF.', 'error');
             }
         }
     };
@@ -305,6 +287,7 @@ export default function App() {
     };
 
     const handleDeleteChat = (chatId) => {
+        localStorage.removeItem(`cortex-chat-state-${chatId}`);
         setChatSessions(prev => prev.filter(s => s.id !== chatId));
         if (chatId === currentChatId) {
             currentSessionTitleRef.current = '';
@@ -313,6 +296,18 @@ export default function App() {
             setSavedChatState(null);
             setCurrentChatKey(k => k + 1);
         }
+    };
+
+    const clearChatHistory = () => {
+        for (const id of new Set([currentChatId, ...chatSessions.map(session => session.id)])) {
+            localStorage.removeItem(`cortex-chat-state-${id}`);
+        }
+        setChatSessions([]);
+        currentSessionTitleRef.current = '';
+        setCurrentChatId(`chat-${Date.now()}`);
+        setSavedChatState(null);
+        setCurrentChatKey(key => key + 1);
+        showToast('All chats deleted', 'success');
     };
 
     if (startupState !== 'ready') {
@@ -384,6 +379,9 @@ export default function App() {
                                     New Chat
                                 </button>
                                 <button
+                                    type="button"
+                                    aria-label="Create a project"
+                                    onClick={() => setShowCreateProject(true)}
                                     className="px-2.5 py-1.5 bg-white dark:bg-dark-800 hover:bg-slate-100 dark:hover:bg-dark-700/50 text-slate-400 dark:text-dark-400 hover:text-slate-600 dark:hover:text-dark-200 font-bold rounded-xl transition-all duration-200 shadow-sm border border-slate-200 dark:border-dark-700 focus:outline-none focus:ring-2 focus:ring-slate-200 dark:focus:ring-dark-700"
                                     title="New Project"
                                 >
@@ -625,8 +623,8 @@ export default function App() {
                     )}
 
                     <main className="flex-1 overflow-hidden h-full" style={{ WebkitAppRegion: 'no-drag' }}>
-                        {activeTab === 'home' && <PageShell><HomePage onTabChange={setActiveTab} onUploadPdf={uploadPdf} /></PageShell>}
-                        {activeTab === 'knowledge' && <PageShell><Knowledge onToast={showToast} onUploadPdf={uploadPdf} userStream={userStream} chatKey={currentChatKey} savedChatState={savedChatState} onFirstSearch={handleFirstSearch} onSearchComplete={handleSearchComplete} /></PageShell>}
+                        {activeTab === 'home' && <PageShell><HomePage onTabChange={setActiveTab} userStream={userStream} /></PageShell>}
+                        {activeTab === 'knowledge' && <PageShell><Knowledge onToast={showToast} onUploadPdf={() => uploadPdf()} userStream={userStream} chatKey={currentChatKey} savedChatState={savedChatState} onFirstSearch={handleFirstSearch} onSearchComplete={handleSearchComplete} /></PageShell>}
                         {activeTab === 'workspace' && <PageShell><Workspace onToast={showToast} /></PageShell>}
                         {activeTab === 'campus' && <PageShell><Campus onToast={showToast} /></PageShell>}
                         {activeTab === 'activity' && <PageShell><Activity /></PageShell>}
@@ -636,11 +634,10 @@ export default function App() {
                             return proj ? (
                                 <PageShell>
                                     <ProjectView
+                                        key={proj.id}
                                         project={proj}
                                         onToast={showToast}
-                                        onNewChat={(projectId, text) => {
-                                            showToast(`New chat started in ${proj.title}`, 'success');
-                                        }}
+                                        onUploadPdf={() => uploadPdf(proj.stream)}
                                         onRenameProject={handleRenameProject}
                                         onDeleteProject={handleDeleteProject}
                                     />
@@ -659,18 +656,15 @@ export default function App() {
                             style={{ top: contextMenu.y, left: contextMenu.x }}
                             onClick={(e) => e.stopPropagation()}
                         >
-                            <button className="context-menu-item">
-                                <Edit size={14} /> Rename
-                            </button>
-                            <button className="context-menu-item">
-                                <Copy size={14} /> Duplicate
-                            </button>
-                            <div className="h-px bg-slate-100 dark:bg-dark-800 my-1" />
                             <button
                                 className="context-menu-item context-menu-item-destructive"
                                 onClick={() => {
                                     setContextMenu({ ...contextMenu, visible: false });
-                                    setDeleteConfirm({ visible: true, targetId: contextMenu.targetId, title: contextMenu.title });
+                                    if (contextMenu.type === 'project') {
+                                        handleDeleteProject(contextMenu.targetId);
+                                    } else {
+                                        setDeleteConfirm({ visible: true, targetId: contextMenu.targetId, title: contextMenu.title });
+                                    }
                                 }}
                             >
                                 <Trash2 size={14} /> Delete
@@ -684,7 +678,7 @@ export default function App() {
                             <div className="modal-content" onClick={(e) => e.stopPropagation()}>
                                 <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-2">Delete {deleteConfirm.title}?</h3>
                                 <p className="text-sm text-slate-500 dark:text-dark-400 mb-6 leading-relaxed">
-                                    This action cannot be undone. All data associated with this {deleteConfirm.targetId?.startsWith('w') ? 'project' : 'chat'} will be permanently removed.
+                                    Cortex will remove this conversation from your chat history.
                                 </p>
                                 <div className="flex gap-3 justify-end">
                                     <button
@@ -749,8 +743,7 @@ export default function App() {
                         setUsername={setUsername}
                         userStream={userStream}
                         setShowStreamSelector={setShowStreamSelector}
-                        perfProvider={perfProvider}
-                        setPerfProvider={setPerfProvider}
+                        onDeleteChatHistory={clearChatHistory}
                         onToast={showToast}
                         onLogout={logout}
                     />
@@ -765,13 +758,7 @@ export default function App() {
                                 <button onClick={() => setShowDeleteAllChats(false)} className="px-4 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-dark-800 rounded-xl transition-colors">Cancel</button>
                                 <button
                                     onClick={() => {
-                                        setChatSessions([]);
-                                        currentSessionTitleRef.current = '';
-                                        const newId = `chat-${Date.now()}`;
-                                        setCurrentChatId(newId);
-                                        setSavedChatState(null);
-                                        setCurrentChatKey(k => k + 1);
-                                        showToast('All chats deleted', 'success');
+                                        clearChatHistory();
                                         setShowDeleteAllChats(false);
                                     }}
                                     className="px-5 py-2 text-sm font-bold bg-red-500 hover:bg-red-600 text-white rounded-xl transition-colors shadow-sm"
@@ -820,8 +807,7 @@ export default function App() {
                         isOpen={showCommandPalette}
                         onClose={() => setShowCommandPalette(false)}
                         onNavigate={(tab) => setActiveTab(tab)}
-                        onUploadPdf={uploadPdf}
-                        onToast={showToast}
+                        onUploadPdf={() => uploadPdf()}
                     />
                 </PageShell>
 

@@ -1,13 +1,3 @@
-export function getUserId() {
-    try {
-        const raw = localStorage.getItem('cortex-auth-profile');
-        if (!raw) return null;
-        return JSON.parse(raw).id || null;
-    } catch {
-        return null;
-    }
-}
-
 let statusRequest;
 export const backendStatus = {
     check() {
@@ -20,10 +10,7 @@ export const backendStatus = {
 };
 
 export const system = {
-    async health() {
-        const { state } = await backendStatus.check();
-        return { status: state === 'ready' ? 'ok' : state };
-    },
+    performance: () => workspaceRequest('getPerfStats', [], { ready: false }),
 };
 
 async function localAuth(method, payload) {
@@ -46,6 +33,19 @@ async function workspaceRequest(method, args, fallback = null) {
     return response;
 }
 
+async function cloudCatalogRequest(method, ...args) {
+    const response = await workspaceRequest(method, args);
+    if (!response?.success) throw new Error('Open Cortex and sign in to your cloud account to use the catalog.');
+    return response.data;
+}
+
+export const cloudCatalog = {
+    listLibraries: () => cloudCatalogRequest('cloudRagListLibraries'),
+    createLibrary: (name) => cloudCatalogRequest('cloudRagCreateLibrary', name),
+    listStreams: (id) => cloudCatalogRequest('cloudRagListStreams', id),
+    createStream: (id, input) => cloudCatalogRequest('cloudRagCreateStream', id, input),
+};
+
 export const workspacePages = {
     create: (id, title, content = '{}', parentId = null) => workspaceRequest('createPage', [id, title, content, parentId]),
     update: (id, title, content) => workspaceRequest('updatePage', [id, title, content]),
@@ -57,48 +57,25 @@ export const workspacePages = {
     delete: (id) => workspaceRequest('deletePage', [id]),
 };
 
-const notAvailable = (name) => () =>
-    Promise.reject(Object.assign(new Error(`${name} is not available in this release.`), { notAvailable: true }));
-
 export const documents = {
-    upload: notAvailable('documents.upload'),
+    upload: (stream) => workspaceRequest('uploadPdf', [stream], { canceled: true }),
     list: (stream) => workspaceRequest('listLocalPdfs', [stream], { documents: [] }),
     delete: (id, stream) => workspaceRequest('deleteLocalPdf', [id, stream], { canceled: true }),
     saveOriginal: (id, stream) => workspaceRequest('saveOriginalPdf', [id, stream], { canceled: true }),
-    reindex: notAvailable('documents.reindex'),
+    reindex: (id, stream) => workspaceRequest('reindexLocalPdf', [id, stream]),
 };
 
-// Future release: notes
-export const notes = {
-    create: notAvailable('notes.create'),
-    list: () => Promise.resolve([]),
-    browsePublic: () => Promise.resolve([]),
-};
-
-// Future release: projects
 export const projects = {
-    create: notAvailable('projects.create'),
-    list: () => Promise.resolve([]),
-    update: notAvailable('projects.update'),
-    delete: notAvailable('projects.delete'),
+    create: async (title) => (await workspaceRequest('createLocalProject', [title])).project,
+    list: async () => (await workspaceRequest('listLocalProjects', [], { projects: [] })).projects,
+    update: (id, title) => workspaceRequest('renameLocalProject', [id, title]),
+    delete: (id) => workspaceRequest('deleteLocalProject', [id]),
 };
 
 export const search = {
     query: (query, stream) => workspaceRequest('search', [query, stream], { results: [] }),
 };
 
-// Future release: chat
-export const chat = {
-    stream(_request, _onToken, _onDone, onError) {
-        const controller = new AbortController();
-        setTimeout(() => {
-            onError?.('Chat is not available in this release.');
-        }, 0);
-        return controller;
-    },
-};
-
-// Future release: mesh
 export const mesh = {
-    peers: () => Promise.resolve({ peers: [] }),
+    peers: () => workspaceRequest('getPeers', [], { peers: [] }),
 };

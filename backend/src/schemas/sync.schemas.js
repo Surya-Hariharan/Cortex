@@ -1,6 +1,6 @@
 const { z } = require('zod');
 
-// Ciphertext/nonce travel as base64 over the wire — the server never
+// Ciphertext/nonce travel as base64 over the wire - the server never
 // decodes them into anything but opaque bytes.
 const blobSchema = z.object({
     resourceType: z.string().min(1),

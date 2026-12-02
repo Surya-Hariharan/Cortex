@@ -555,7 +555,7 @@ function SecurityPanel({ onToast, onLogout }) {
 
                 {/* Active sessions */}
                 <Row label="Active sessions" desc="1 active session on this device">
-                    <Btn onClick={() => onToast('1 session — this device only', 'success')}>
+                    <Btn onClick={() => onToast('1 session - this device only', 'success')}>
                         <span className="flex items-center gap-1.5">View <ChevronRight size={12} /></span>
                     </Btn>
                 </Row>
@@ -795,7 +795,7 @@ function CloudPanel({ onToast }) {
                 ? await window.electronAPI.cloudAuthRegister({ email: form.email, password: form.password, full_name: form.full_name, device })
                 : await window.electronAPI.cloudAuthLogin({ email: form.email, password: form.password, device });
             if (result?.success) {
-                onToast(mode === 'register' ? 'Cloud account created — check your email to verify' : 'Connected to cloud account', 'success');
+                onToast(mode === 'register' ? 'Cloud account created - check your email to verify' : 'Connected to cloud account', 'success');
                 setForm({ email: '', password: '', full_name: '' });
                 await refreshStatus();
             } else if (result?.notConfigured) {
@@ -877,7 +877,7 @@ function CloudPanel({ onToast }) {
                 </div>
                 <h2 className="text-xl font-bold text-slate-800 dark:text-dark-50 mb-2">Cloud sync isn't configured</h2>
                 <p className="text-sm text-slate-500 dark:text-dark-400 max-w-xs leading-relaxed">
-                    Cortex works fully offline — your notes and documents stay on this device either way.
+                    Cortex works fully offline - your notes and documents stay on this device either way.
                     Cross-device sync, backup, and collaboration are optional extras an administrator can enable.
                 </p>
             </div>
@@ -890,7 +890,7 @@ function CloudPanel({ onToast }) {
                 <div className="mb-5">
                     <h3 className="text-lg font-bold text-slate-800 dark:text-dark-50 mb-1">Cloud account</h3>
                     <p className="text-xs text-slate-400 dark:text-dark-500 mb-4 leading-relaxed">
-                        Optional — your local data stays on this device either way. Connect to enable cross-device
+                        Optional - your local data stays on this device either way. Connect to enable cross-device
                         sync, encrypted backup, and collaboration.
                     </p>
                     <Divider />
@@ -969,8 +969,8 @@ function CloudPanel({ onToast }) {
                 <Row
                     label="Sync"
                     desc={status.lastResult?.ok
-                        ? `Last synced ${new Date(status.lastResult.at).toLocaleString()} — ${status.lastResult.pushed} pushed, ${status.lastResult.pulled} pulled`
-                        : 'Not synced yet — runs automatically every minute while online, or trigger it now'}
+                        ? `Last synced ${new Date(status.lastResult.at).toLocaleString()} - ${status.lastResult.pushed} pushed, ${status.lastResult.pulled} pulled`
+                        : 'Not synced yet - runs automatically every minute while online, or trigger it now'}
                 >
                     <Btn onClick={handleSyncNow} className={busy ? 'opacity-50 pointer-events-none' : ''}>
                         <span className="flex items-center gap-1.5"><RefreshCw size={12} />Sync now</span>
@@ -1030,7 +1030,7 @@ function CloudPanel({ onToast }) {
                 <div className="flex items-start justify-between gap-6 py-3">
                     <div>
                         <p className="text-sm font-medium text-red-500">Delete cloud account</p>
-                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Permanently deletes your cloud profile — local data is unaffected</p>
+                        <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">Permanently deletes your cloud profile - local data is unaffected</p>
                     </div>
                     <Btn variant="danger" onClick={() => setShowDeleteConfirm(true)}>Delete</Btn>
                 </div>

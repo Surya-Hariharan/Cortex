@@ -1,12 +1,12 @@
 /**
- * useMeshDiscovery — React hook for mesh peer detection.
+ * useMeshDiscovery - React hook for mesh peer detection.
  *
  * Polls for nearby Cortex peers every 5 seconds via Electron IPC
  * (backed by the existing PeerDiscovery UDP service).
  *
  * Exposes:
- *   nearbyPeers  — number of discovered peers (excluding self)
- *   isMeshAvailable — true when nearbyPeers > 0
+ *   nearbyPeers  - number of discovered peers (excluding self)
+ *   isMeshAvailable - true when nearbyPeers > 0
  */
 
 import { useState, useEffect, useRef } from 'react';
@@ -65,7 +65,7 @@ export function useMeshDiscovery() {
                     setNearbyPeers(list.filter(p => p.id !== 'me' && !p.isMe).length);
                 }
             } catch {
-                // Fail silently — mesh is optional
+                // Fail silently - mesh is optional
                 if (!cancelled) setNearbyPeers(0);
             }
         };

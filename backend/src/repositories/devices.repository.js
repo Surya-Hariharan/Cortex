@@ -48,7 +48,7 @@ async function touchLastSeen(deviceId, userId) {
 }
 
 // Stores this device's wrapped copy of the user's symmetric cloud content
-// key (RSA-OAEP-wrapped client-side to the device's public_key — see
+// key (RSA-OAEP-wrapped client-side to the device's public_key - see
 // frontend/src/main/services/cloud/contentKey.js). The server persists it but
 // can never unwrap it.
 async function setWrappedUserKey(deviceId, userId, wrappedUserKey) {

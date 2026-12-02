@@ -1,16 +1,16 @@
 /**
- * Cortex — Cloud Content Key
+ * Cortex - Cloud Content Key
  *
  * One AES-256 symmetric key per user, generated on whichever device first
  * enables cloud sync, and made available to every other device the same
  * user signs into by wrapping it (RSA-OAEP, see deviceKeys.js) to each
  * device's public key. The server stores a wrapped copy per device
- * (devices.wrapped_user_key) but never a usable key — see
+ * (devices.wrapped_user_key) but never a usable key - see
  * docs/ARCHITECTURE.md "Optional Cloud Backend".
  *
  * This key is what syncEngine.js uses to encrypt notes/pages before upload
  * and decrypt what pull/restore bring back down. It is never derived from
- * or related to the local device master key (keyStore.js) — that key is
+ * or related to the local device master key (keyStore.js) - that key is
  * device-local by design and wouldn't be recoverable on a second device.
  */
 
@@ -79,7 +79,7 @@ function adoptWrapped(wrappedBase64) {
 }
 
 // Wraps the already-established content key for a *different* device's
-// public key — used when a new device registers and the server asks an
+// public key - used when a new device registers and the server asks an
 // already-enrolled device to mint that device's wrapped copy.
 function wrapForDevice(publicKeyPem) {
     return deviceKeys.wrapKeyForDevice(getContentKey(), publicKeyPem);
@@ -87,7 +87,7 @@ function wrapForDevice(publicKeyPem) {
 
 // Encrypts a JSON-serializable value with the content key, producing the
 // separate {ciphertext, nonce} base64 pair the server's sync_blobs schema
-// expects (see backend/src/schemas/sync.schemas.js) — the server only
+// expects (see backend/src/schemas/sync.schemas.js) - the server only
 // ever stores these as opaque bytes.
 function encryptResource(value) {
     const key = getContentKey();
@@ -110,13 +110,13 @@ function decryptResource({ ciphertext, nonce }) {
     return JSON.parse(json);
 }
 
-// Wipes the on-disk content key — used when the cloud account is deleted.
+// Wipes the on-disk content key - used when the cloud account is deleted.
 function clearContentKey() {
     _contentKey = null;
     if (_filePath && fs.existsSync(_filePath)) fs.unlinkSync(_filePath);
 }
 
-// Test-only: clears in-memory state without touching disk — mirrors
+// Test-only: clears in-memory state without touching disk - mirrors
 // keyStore.js's _reset() / deviceKeys.js's _reset().
 function _reset() {
     _contentKey = null;

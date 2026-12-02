@@ -1,17 +1,17 @@
 /**
- * Cortex — Cloud Device Keypair
+ * Cortex - Cloud Device Keypair
  *
  * An RSA-OAEP keypair generated once per device, the first time cloud sync
  * is enabled. Its only job is wrapping/unwrapping the user's symmetric
  * "cloud content key" (see contentKey.js) so the server can hand a device
  * an encrypted copy of that key without the server itself ever holding a
- * usable key — the same pattern the schema already uses for workspace
+ * usable key - the same pattern the schema already uses for workspace
  * wrapped_content_key (see backend/docs/DATABASE.md).
  *
  * The private key is persisted encrypted at rest with the same device
  * master key as local notes/documents (encryption.js / keyStore.js), in a
  * file separate from both the local offline session and the cloud auth
- * session — losing it just means this device re-registers a fresh keypair
+ * session - losing it just means this device re-registers a fresh keypair
  * and needs a new wrapped copy of the content key from another device.
  */
 
@@ -86,7 +86,7 @@ function unwrapKeyForDevice(wrappedBase64) {
     return crypto.privateDecrypt({ key: privateKey, oaepHash: 'sha256' }, Buffer.from(wrappedBase64, 'base64'));
 }
 
-// Wipes the on-disk keypair — used when the cloud account is deleted, since
+// Wipes the on-disk keypair - used when the cloud account is deleted, since
 // a keypair for a now-nonexistent account is meaningless. A fresh keypair
 // is generated automatically the next time cloud sync is enabled.
 function clearDeviceKeys() {

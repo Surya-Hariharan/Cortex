@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 
-// Supabase issues and rotates access/refresh tokens itself (Supabase Auth) —
+// Supabase issues and rotates access/refresh tokens itself (Supabase Auth) -
 // this server never signs a token, only verifies the ones Supabase issued.
 // Access tokens are HS256-signed with the project's JWT secret, the default
 // signing method for Supabase projects (newer projects may opt into

@@ -190,8 +190,8 @@ export default function AcademicHub({ userStream }) {
                     batch: '2024',
                     downloads: n.share_info?.download_count ?? 0,
                     rating: 4.5,
-                    size: '—',
-                    date: n.created_at ? new Date(n.created_at).toLocaleDateString() : '—',
+                    size: '-',
+                    date: n.created_at ? new Date(n.created_at).toLocaleDateString() : '-',
                     noteId: n.id,
                 };
             }));

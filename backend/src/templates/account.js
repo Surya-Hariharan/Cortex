@@ -20,7 +20,7 @@ function welcome({ fullName }) {
     const html = renderLayout({
         title: subject,
         bodyHtml: `<p>Hi ${name},</p>
-            <p>Your Cortex cloud account is ready. Cortex still works fully offline — cloud sync, backup, and
+            <p>Your Cortex cloud account is ready. Cortex still works fully offline - cloud sync, backup, and
             collaboration are optional extras you've now enabled on top of your local-first workspace.</p>`,
     });
     return { subject, html, text };
@@ -33,7 +33,7 @@ function passwordReset({ otp }) {
         title: subject,
         bodyHtml: `<p>Use the code below to reset your Cortex password:</p>
             <p style="font-size:28px;font-weight:700;letter-spacing:4px;color:#111827;">${otp}</p>
-            <p>If you didn't request this, you can safely ignore this email — your password won't change.</p>`,
+            <p>If you didn't request this, you can safely ignore this email - your password won't change.</p>`,
     });
     return { subject, html, text };
 }
@@ -67,7 +67,7 @@ function accountDeletionConfirmation() {
         title: subject,
         bodyHtml: `<p>Your Cortex cloud account and all associated cloud data (profile, sync history, backups,
             collaboration memberships) have been permanently deleted.</p>
-            <p>Local data on your devices is unaffected — Cortex keeps working fully offline.</p>`,
+            <p>Local data on your devices is unaffected - Cortex keeps working fully offline.</p>`,
     });
     return { subject, html, text };
 }

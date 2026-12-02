@@ -1,5 +1,5 @@
 /**
- * Cortex — LAN Peer Discovery via UDP Broadcast
+ * Cortex - LAN Peer Discovery via UDP Broadcast
  *
  * When CORTEX_MESH_EXPERIMENTAL=1 the full secure mesh is active:
  *   • Ed25519 per-device identity keypair (generated once, stored to disk)

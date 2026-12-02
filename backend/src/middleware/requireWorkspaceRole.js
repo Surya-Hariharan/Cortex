@@ -2,7 +2,7 @@ const collaborationRepo = require('../repositories/collaboration.repository');
 
 const RANK = { viewer: 0, editor: 1, owner: 2 };
 
-// Usage: requireWorkspaceRole('editor') — requires req.user's role in
+// Usage: requireWorkspaceRole('editor') - requires req.user's role in
 // req.params.workspaceId to be at least `minRole`.
 function requireWorkspaceRole(minRole) {
     return async (req, res, next) => {

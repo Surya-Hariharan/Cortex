@@ -1,13 +1,13 @@
 /**
- * Cortex — Cloud Sync Engine
+ * Cortex - Cloud Sync Engine
  *
  * Orchestrates push/pull of the local resource types that exist today
- * (notes, workspace_pages — see database.js) against backend's
+ * (notes, workspace_pages - see database.js) against backend's
  * zero-knowledge sync API. Everything here is additive and only runs when
  * cloud sync is enabled (isEnabled()); the local-first CRUD paths in
  * main.js behave identically whether or not this module ever runs, and
  * every entry point here degrades to a no-op rather than throwing when
- * disabled — see runSync().
+ * disabled - see runSync().
  *
  * Content is encrypted client-side with the user's cloud content key
  * (contentKey.js) before it ever leaves the device; the server only ever
@@ -40,7 +40,7 @@ function isSyncing() {
     return _syncing;
 }
 
-// Called once right after a successful cloud login/register — establishes
+// Called once right after a successful cloud login/register - establishes
 // this device's copy of the cloud content key so push/pull can run.
 async function ensureDeviceEnrolled(device) {
     if (contentKey.hasContentKey()) return { enrolled: true, minted: false };
@@ -51,11 +51,11 @@ async function ensureDeviceEnrolled(device) {
     }
 
     // No wrapped copy exists for this device. Mint a fresh content key and
-    // upload this device's wrapped copy — correct for the common case
+    // upload this device's wrapped copy - correct for the common case
     // (first device this account has ever enabled cloud sync on). If the
     // account already has a content key established on a *different*
     // device, that device would need to wrap a copy for this one; that
-    // handshake isn't built in this pass (see module docblock) — this
+    // handshake isn't built in this pass (see module docblock) - this
     // device would need to be re-adopted once it is.
     const wrappedForSelf = contentKey.generateAndWrap();
     if (device?.id) {
@@ -165,7 +165,7 @@ async function pullChanges(db, summary) {
 }
 
 // Entry point for both the manual "Sync now" action and the background
-// interval in main.js. Safe to call whenever — no-ops with a `skipped`
+// interval in main.js. Safe to call whenever - no-ops with a `skipped`
 // reason if cloud sync isn't enabled or a run is already in flight.
 async function runSync({ trigger = 'manual' } = {}) {
     if (!isEnabled()) return { skipped: true, reason: 'not_enabled' };

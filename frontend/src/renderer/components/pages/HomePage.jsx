@@ -70,7 +70,7 @@ export default function HomePage({ onTabChange }) {
                                 Welcome to <span className="text-synapse-600 dark:text-synapse-500">Cortex</span>
                             </h1>
                             <p className="text-xs text-slate-500 dark:text-dark-400 font-medium">
-                                Your AI-powered second brain — fully offline, fully yours.
+                                Your AI-powered second brain - fully offline, fully yours.
                             </p>
                         </div>
                     </div>

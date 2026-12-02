@@ -1,4 +1,4 @@
--- Identity lives in Supabase Auth's built-in `auth.users` — we never store a
+-- Identity lives in Supabase Auth's built-in `auth.users` - we never store a
 -- password or duplicate that table. Everything here is profile/device metadata
 -- that FKs to auth.users(id). Note content never lives in this database.
 
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS devices (
     fingerprint     TEXT NOT NULL,
     platform        TEXT,
     -- RSA-OAEP public key the desktop app generates on first cloud enable.
-    -- Used to wrap this device's copy of the user's symmetric content key —
+    -- Used to wrap this device's copy of the user's symmetric content key -
     -- the server stores the wrapped key but can never unwrap it.
     public_key          TEXT,
     wrapped_user_key     TEXT,
@@ -39,7 +39,7 @@ ALTER TABLE user_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE devices ENABLE ROW LEVEL SECURITY;
 
 -- The backend connects with the Postgres/service role and bypasses RLS by
--- design (see backend/docs/DATABASE.md) — these policies are
+-- design (see backend/docs/DATABASE.md) - these policies are
 -- defense-in-depth for the `authenticated`/`anon` Postgres roles that
 -- Supabase's PostgREST/Realtime/client SDKs use, in case of future
 -- direct-from-client access.

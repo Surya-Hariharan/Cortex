@@ -30,14 +30,14 @@ function inferType(mimeType = '', fileName = '') {
 }
 
 function formatSize(bytes) {
-    if (!bytes) return '—';
+    if (!bytes) return '-';
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
 function formatDate(iso) {
-    if (!iso) return '—';
+    if (!iso) return '-';
     return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
@@ -115,7 +115,7 @@ export default function Library({ onUploadPdf, onToast }) {
         subject: doc.subject || doc.project_id || 'Library',
         type: inferType(doc.mime_type, doc.file_name || ''),
         status: doc.status || 'pending',
-        chunks: doc.chunk_count ?? '—',
+        chunks: doc.chunk_count ?? '-',
         size: formatSize(doc.file_size),
         date: formatDate(doc.created_at),
         _raw: doc,
@@ -151,7 +151,7 @@ export default function Library({ onUploadPdf, onToast }) {
                                 </h1>
                             </div>
                             <p className="text-sm text-slate-500 dark:text-dark-400 font-medium">
-                                Your personal knowledge base — the raw dataset for Cortex AI.
+                                Your personal knowledge base - the raw dataset for Cortex AI.
                             </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -285,7 +285,7 @@ export default function Library({ onUploadPdf, onToast }) {
                                                             </span>
                                                         </td>
                                                         <td className="px-6 py-4 text-center">
-                                                            <span className="text-sm font-bold text-slate-700 dark:text-dark-200">{file.chunks || '—'}</span>
+                                                            <span className="text-sm font-bold text-slate-700 dark:text-dark-200">{file.chunks || '-'}</span>
                                                         </td>
                                                         <td className="px-6 py-4">
                                                             <span className="text-xs font-medium text-slate-500 dark:text-dark-400">{file.size}</span>

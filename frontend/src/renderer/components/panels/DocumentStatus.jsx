@@ -46,7 +46,7 @@ const ProgressBar = ({ progress, color = 'bg-synapse-600' }) => (
 );
 
 function fmtDate(iso) {
-    if (!iso) return '—';
+    if (!iso) return '-';
     return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
@@ -104,11 +104,11 @@ export default function DocumentStatus() {
             if (isPaused) {
                 await systemApi.resumeScheduler();
                 await loadData({ withSpinner: true });
-                showToast('Pipeline resumed — processing is active', 'success');
+                showToast('Pipeline resumed - processing is active', 'success');
             } else {
                 await systemApi.pauseScheduler();
                 await loadData({ withSpinner: true });
-                showToast('Pipeline paused — new tasks will queue up', 'info');
+                showToast('Pipeline paused - new tasks will queue up', 'info');
             }
         } catch (err) {
             console.warn('Failed to toggle pipeline pause:', err);
@@ -155,7 +155,7 @@ export default function DocumentStatus() {
             {/* ── Body ──────────────────────────────────────────────── */}
             <div className="flex-1 px-7 pb-6 space-y-3 mt-4">
 
-                {/* Row 1 — 3 Stat Cards */}
+                {/* Row 1 - 3 Stat Cards */}
                 <div className="grid grid-cols-3 gap-3">
                     <StatCard
                         label="Total Indexed"
@@ -180,7 +180,7 @@ export default function DocumentStatus() {
                     />
                 </div>
 
-                {/* Row 2 — Processing Queue (full width) */}
+                {/* Row 2 - Processing Queue (full width) */}
                 <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-xl overflow-hidden shadow-sm">
                     <div className="px-4 py-2.5 border-b border-slate-100 dark:border-dark-800 flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -220,7 +220,7 @@ export default function DocumentStatus() {
                     </div>
                 </div>
 
-                {/* Row 3 — Recently Indexed (full width) */}
+                {/* Row 3 - Recently Indexed (full width) */}
                 <div className="bg-white dark:bg-dark-900 border border-slate-200 dark:border-dark-800 rounded-xl overflow-hidden shadow-sm">
                     <div className="px-4 py-2.5 border-b border-slate-100 dark:border-dark-800 flex items-center justify-between">
                         <h3 className="text-xs font-semibold text-slate-700 dark:text-dark-100">Recently Indexed</h3>
@@ -271,7 +271,7 @@ export default function DocumentStatus() {
                     </div>
                 </div>
 
-                {/* Row 4 — Processing Errors + Hardware (equal halves) */}
+                {/* Row 4 - Processing Errors + Hardware (equal halves) */}
                 <div className="grid grid-cols-2 gap-3 items-start">
 
                     {/* Processing Errors */}
@@ -320,7 +320,7 @@ export default function DocumentStatus() {
                                     <div className="flex justify-between text-[10px] font-medium text-slate-400 mb-1">
                                         <span>CPU Usage</span>
                                         <span className={resources ? 'text-synapse-400' : 'text-slate-500'}>
-                                            {resources ? `${resources.cpu_percent.toFixed(1)}%` : '—'}
+                                            {resources ? `${resources.cpu_percent.toFixed(1)}%` : '-'}
                                         </span>
                                     </div>
                                     <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
@@ -331,7 +331,7 @@ export default function DocumentStatus() {
                                     <div className="flex justify-between text-[10px] font-medium text-slate-400 mb-1">
                                         <span>Memory</span>
                                         <span className={resources ? 'text-emerald-400' : 'text-slate-500'}>
-                                            {resources ? `${(resources.memory.used_mb / 1024).toFixed(1)} / ${(resources.memory.total_mb / 1024).toFixed(0)} GB` : '—'}
+                                            {resources ? `${(resources.memory.used_mb / 1024).toFixed(1)} / ${(resources.memory.total_mb / 1024).toFixed(0)} GB` : '-'}
                                         </span>
                                     </div>
                                     <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
@@ -342,7 +342,7 @@ export default function DocumentStatus() {
                                     <div className="flex justify-between text-[10px] font-medium text-slate-400 mb-1">
                                         <span>Disk</span>
                                         <span className={resources ? 'text-amber-400' : 'text-slate-500'}>
-                                            {resources ? `${resources.disk.used_gb} / ${resources.disk.total_gb} GB` : '—'}
+                                            {resources ? `${resources.disk.used_gb} / ${resources.disk.total_gb} GB` : '-'}
                                         </span>
                                     </div>
                                     <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">

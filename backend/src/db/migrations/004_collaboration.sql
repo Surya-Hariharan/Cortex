@@ -1,7 +1,7 @@
 -- Friends, shared workspaces (notebooks/projects), invitations, and orgs.
 -- `notebook_permissions.wrapped_content_key` holds the workspace's symmetric
 -- content key, encrypted client-side to that member's device public key
--- before it is ever sent here — the server stores it but cannot unwrap it.
+-- before it is ever sent here - the server stores it but cannot unwrap it.
 
 CREATE TABLE IF NOT EXISTS friend_requests (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),

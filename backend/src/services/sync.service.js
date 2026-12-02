@@ -16,7 +16,7 @@ function blobToWire(row) {
 }
 
 // Batch upsert with optimistic concurrency. Each blob in the batch is
-// applied independently so one conflict doesn't fail the whole push —
+// applied independently so one conflict doesn't fail the whole push -
 // the server can't merge encrypted content, so conflicts are surfaced
 // back to the client to resolve after it decrypts both sides.
 async function push(userId, { deviceId, blobs }) {
@@ -71,7 +71,7 @@ async function pull(userId, { since, limit, deviceId }) {
     const hasMore = rows.length === (limit || 500);
 
     if (deviceId && !hasMore) {
-        // '_all' is a wildcard sentinel — pull sweeps every resource type at
+        // '_all' is a wildcard sentinel - pull sweeps every resource type at
         // once, unlike push which knows exactly which types it touched.
         await syncRepo.upsertSyncMetadata({ userId, deviceId, resourceType: '_all', cursor, status: 'idle' });
     }

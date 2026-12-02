@@ -1,5 +1,5 @@
 /**
- * Cortex — AES-256-GCM at-rest encryption
+ * Cortex - AES-256-GCM at-rest encryption
  *
  * Uses a randomly-generated per-device master key managed by keyStore.js.
  * Legacy data encrypted with the old hostname-derived key is transparently

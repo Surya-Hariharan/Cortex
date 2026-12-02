@@ -249,7 +249,7 @@ export default function PerformanceTab() {
                         <Shield size={15} className="text-violet-500" />
                         <div>
                             <p className="text-sm font-medium text-slate-800 dark:text-dark-100">Private Thinking Mode</p>
-                            <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">{privacyMode ? 'Cloud disabled — local only' : 'Hybrid mode active'}</p>
+                            <p className="text-xs text-slate-400 dark:text-dark-500 mt-0.5">{privacyMode ? 'Cloud disabled - local only' : 'Hybrid mode active'}</p>
                         </div>
                     </div>
                     <button onClick={togglePrivacyMode} className={`w-10 h-5 rounded-full relative transition-colors ${privacyMode ? 'bg-violet-600' : 'bg-slate-200 dark:bg-dark-700'}`}>

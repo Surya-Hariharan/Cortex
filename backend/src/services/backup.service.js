@@ -16,7 +16,7 @@ function blobToWire(row) {
     };
 }
 
-// A backup is a cheap, named pointer at the user's current sync cursor —
+// A backup is a cheap, named pointer at the user's current sync cursor -
 // not a second copy of ciphertext. Content already lives durably in
 // sync_blobs/sync_blob_versions from ongoing sync; this just records "this
 // is a restore point" so it can be listed and later restored from.

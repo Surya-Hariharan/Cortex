@@ -39,7 +39,7 @@ async function upsertBlob({ userId, resourceType, resourceId, ciphertext, nonce,
         }
 
         if (baseVersion !== 0) {
-            // Client thinks a version exists server-side but it doesn't (deleted/never synced) — conflict.
+            // Client thinks a version exists server-side but it doesn't (deleted/never synced) - conflict.
             return { conflict: true, current: null };
         }
 
@@ -81,7 +81,7 @@ async function listVersions(userId, resourceType, resourceId) {
     return rows;
 }
 
-// Per-device, per-resource-type sync cursor bookkeeping — see
+// Per-device, per-resource-type sync cursor bookkeeping - see
 // sync_metadata in db/migrations/003_sync.sql. `resourceType` may be the
 // literal wildcard '_all' for pull, which sweeps every resource type at once.
 async function upsertSyncMetadata({ userId, deviceId, resourceType, cursor, status = 'idle', error = null }) {
@@ -117,12 +117,12 @@ async function getSummaryForUser(userId) {
     return rows[0];
 }
 
-// Everything at-or-before a point in time — what a backup restores. Note
+// Everything at-or-before a point in time - what a backup restores. Note
 // this returns each resource's *current* row if it hasn't changed since
 // `cursorIso`; resources edited after the backup was taken are excluded
 // rather than time-travelled back to an old version (full point-in-time
 // reconstruction across every resource is a larger feature than this
-// covers — see backend/docs/TESTING.md).
+// covers - see backend/docs/TESTING.md).
 async function listAsOf(userId, cursorIso, limit = 10000) {
     const { rows } = await query(
         `SELECT * FROM sync_blobs WHERE user_id = $1 AND updated_at <= $2 ORDER BY updated_at ASC LIMIT $3`,

@@ -17,7 +17,7 @@ const refresh = asyncHandler(async (req, res) => {
     res.status(200).json(result);
 });
 
-// Authenticated — signs out the session tied to the presented access token.
+// Authenticated - signs out the session tied to the presented access token.
 const logout = asyncHandler(async (req, res) => {
     const result = await authService.logout(req.accessToken);
     res.status(200).json(result);

@@ -1,5 +1,5 @@
--- Cloud backup. A backup is a cheap, named restore point — a pointer at the
--- user's sync cursor at a point in time — not a second copy of ciphertext.
+-- Cloud backup. A backup is a cheap, named restore point - a pointer at the
+-- user's sync cursor at a point in time - not a second copy of ciphertext.
 -- Restoring replays sync_blob_versions at-or-before the recorded cursor.
 -- See backend/src/services/backup.service.js.
 

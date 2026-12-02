@@ -1,5 +1,5 @@
 /**
- * Cortex — Electron Main Process
+ * Cortex - Electron Main Process
  *
  * Initializes services (SQLite, BGE embeddings, peer discovery) and
  * exposes them to the React renderer via IPC handlers.
@@ -68,7 +68,7 @@ async function updateInternetStatus() {
         console.log(`[CORTEX-CONNECTIVITY] status changed: ${isInternetOnline ? 'ONLINE' : 'OFFLINE'}`);
         mainWindow?.webContents.send('internet-status', { online: isInternetOnline });
         // Coming back online is exactly when queued offline changes need to
-        // go out — retry immediately rather than waiting for the next
+        // go out - retry immediately rather than waiting for the next
         // interval tick (see startCloudSyncLoop below).
         if (isInternetOnline && syncEngine.isEnabled()) {
             syncEngine.runSync({ trigger: 'reconnect' }).catch(() => { });
@@ -85,13 +85,13 @@ function startInternetChecks() {
 // ── Cloud sync / backup background loop ──────────────────────────────────
 // A single interval drives both: automatic sync every tick, and an
 // automatic backup once per calendar day. Both are strictly additive to the
-// local-first app — gated on isInternetOnline + syncEngine.isEnabled()
+// local-first app - gated on isInternetOnline + syncEngine.isEnabled()
 // (which itself requires cloudClient.isConfigured(), an active cloud
 // session, and an established content key), so this is entirely inert
 // unless the user opted into cloud sync.
 let cloudSyncInterval = null;
 const CLOUD_SYNC_INTERVAL_MS = 60 * 1000;
-let _lastAutoBackupDate = null; // 'YYYY-MM-DD', in-memory only — worst case one extra automatic backup after a restart
+let _lastAutoBackupDate = null; // 'YYYY-MM-DD', in-memory only - worst case one extra automatic backup after a restart
 
 async function maybeRunAutoBackup() {
     const today = new Date().toISOString().slice(0, 10);
@@ -104,7 +104,7 @@ async function maybeRunAutoBackup() {
         );
         _lastAutoBackupDate = today;
     } catch (_) {
-        // Best-effort — retried on the next interval tick.
+        // Best-effort - retried on the next interval tick.
     }
 }
 
@@ -117,7 +117,7 @@ function startCloudSyncLoop() {
     }, CLOUD_SYNC_INTERVAL_MS);
 }
 
-// Session file stored in Electron's userData folder — survives app restarts
+// Session file stored in Electron's userData folder - survives app restarts
 // but is removed on explicit logout, causing the landing page to show again.
 function sessionFilePath() {
     return path.join(app.getPath('userData'), 'cortex-session.json');
@@ -142,7 +142,7 @@ const { extractPdfText } = require('./services/storage/pdfHandler');
 const { ragSearch } = require('./services/ai/ragPipeline');
 const { PeerDiscovery } = require('./services/network/peerDiscovery');
 
-// Optional cloud backend (backend) — never required for the app to run.
+// Optional cloud backend (backend) - never required for the app to run.
 // See docs/ARCHITECTURE.md "Optional Cloud Backend".
 const cloudClient = require('./services/cloud/cloudClient');
 const { initCloudTokenStore, saveCloudSession, getCloudSession, clearCloudSession } = require('./services/storage/cloudTokenStore');
@@ -252,7 +252,7 @@ function initializeLocalStorage() {
         console.log('[Cortex] Key store initialised');
 
         // Cloud token store / device keypair / content key all reuse the same
-        // device master key for at-rest encryption — must come after initKeyStore.
+        // device master key for at-rest encryption - must come after initKeyStore.
         initCloudTokenStore(userData);
         deviceKeys.initDeviceKeys(userData);
         contentKey.initContentKey(userData);
@@ -419,7 +419,7 @@ function registerIpcHandlers() {
         };
     }
 
-    // Wipes the local device keypair + content key — called after account
+    // Wipes the local device keypair + content key - called after account
     // deletion, since both are meaningless once the account is gone. A
     // fresh keypair/content key is generated automatically next time cloud
     // sync is enabled again.
@@ -465,7 +465,7 @@ function registerIpcHandlers() {
         return { success: true };
     });
 
-    // "Sign out from all devices" — revokes every session server-side, not
+    // "Sign out from all devices" - revokes every session server-side, not
     // just this one.
     ipcMain.handle('cloud-auth-logout-all', async () => {
         if (!cloudClient.isConfigured()) return { success: false, notConfigured: true, error: 'Cloud sync is not configured.' };
@@ -558,7 +558,7 @@ function registerIpcHandlers() {
     ipcMain.handle('cloud-invitations-list', authedCloudHandler((accessToken, _s, workspaceId) => cloudClient.listInvitations(accessToken, workspaceId)));
     // NOTE: workspace-level content-key wrapping (so an accepted invite can
     // actually decrypt the notebook's shared content) isn't implemented in
-    // this pass — only the personal per-user cloud content key (contentKey.js)
+    // this pass - only the personal per-user cloud content key (contentKey.js)
     // is. wrappedContentKey is sent as null until that handshake is built.
     ipcMain.handle('cloud-invitations-accept', authedCloudHandler((accessToken, _s, token) => cloudClient.acceptInvitation(accessToken, token, null)));
     ipcMain.handle('cloud-invitations-decline', authedCloudHandler((accessToken, _s, token) => cloudClient.declineInvitation(accessToken, token)));
@@ -587,7 +587,7 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    // ── Upload PDF — local-only path while backend is being redesigned ──────
+    // ── Upload PDF - local-only path while backend is being redesigned ──────
     ipcMain.handle('upload-pdf', async () => {
         try {
             const db = getDatabase();
@@ -611,7 +611,7 @@ function registerIpcHandlers() {
         } catch (e) { return { error: e.message }; }
     });
 
-    // ── Stats — local DB only ────────────────────────────────────────────────
+    // ── Stats - local DB only ────────────────────────────────────────────────
     ipcMain.handle('get-stats', async () => {
         try { return getDatabase()?.getStats() ?? { documents: 0, embeddings: 0 }; }
         catch { return { documents: 0, embeddings: 0 }; }
@@ -747,7 +747,7 @@ app.whenReady().then(() => {
 
     // Start 10-second internet connectivity checks
     startInternetChecks();
-    // Optional cloud sync/backup loop — inert unless cloud sync is enabled.
+    // Optional cloud sync/backup loop - inert unless cloud sync is enabled.
     startCloudSyncLoop();
 
     app.on('activate', () => {

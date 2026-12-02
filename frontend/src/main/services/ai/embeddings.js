@@ -21,7 +21,7 @@ class EmbeddingsEngine {
         if (!fs.existsSync(modelPath)) {
             // Fall back to deterministic local pseudo-embeddings when no local
             // model or external API key is configured.
-            console.log(`[Embeddings] Local model not found — using local fallback embeddings`);
+            console.log(`[Embeddings] Local model not found - using local fallback embeddings`);
             this.useApi = false;
             this.activeProvider = 'local-fallback';
             this.ready = true;

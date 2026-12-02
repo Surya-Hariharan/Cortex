@@ -5,8 +5,8 @@ const accountTemplates = require('../templates/account');
 const collaborationTemplates = require('../templates/collaboration');
 
 // Provider interface: send({to, subject, html, text}) -> Promise<void>.
-// Every provider is expected to be best-effort — log and return on failure,
-// never throw — so a flaky email provider never fails the action that
+// Every provider is expected to be best-effort - log and return on failure,
+// never throw - so a flaky email provider never fails the action that
 // triggered the email (registration, invites, etc). mailerlite.provider.js
 // already follows this; the console provider trivially can't fail.
 const providers = {

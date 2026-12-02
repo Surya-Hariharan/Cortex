@@ -24,7 +24,7 @@ function getOrCreateDeviceId() {
 
 /**
  * Save local identity after a successful online login.
- * @param {Object} profile — the profile object from auth
+ * @param {Object} profile - the profile object from auth
  */
 export function saveLocalIdentity(profile) {
     if (!profile) return Promise.resolve();

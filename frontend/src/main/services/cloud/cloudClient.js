@@ -1,13 +1,13 @@
 /**
- * Cortex — Optional Cloud API Client
+ * Cortex - Optional Cloud API Client
  *
  * Thin fetch wrapper around backend's public API. Every method rejects
- * with { notConfigured: true } unless CORTEX_CLOUD_API_URL is set — the
+ * with { notConfigured: true } unless CORTEX_CLOUD_API_URL is set - the
  * desktop app must keep working with zero network dependency, so this
  * module is never called on the local auth path (see AuthPortal.jsx /
  * main.js 'auth-login' handler, which are entirely unaffected by this file).
  *
- * Mirrors backend's route surface 1:1 — see backend/src/routes/*.
+ * Mirrors backend's route surface 1:1 - see backend/src/routes/*.
  */
 
 function baseUrl() {
@@ -58,7 +58,7 @@ function refresh(refreshToken, deviceId) {
     return request('/api/v1/auth/refresh', { method: 'POST', body: { refreshToken, deviceId } });
 }
 
-// Identifies the session via the bearer token itself — see
+// Identifies the session via the bearer token itself - see
 // backend/src/routes/auth.routes.js.
 function logout(accessToken) {
     return request('/api/v1/auth/logout', { method: 'POST', accessToken });

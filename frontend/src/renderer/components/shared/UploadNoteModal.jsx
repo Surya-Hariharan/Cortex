@@ -165,7 +165,7 @@ export default function UploadNoteModal({ isOpen, onClose, onUploadSuccess }) {
                 <div className="px-8 py-6 border-b border-slate-100 dark:border-dark-800 flex items-center justify-between bg-slate-50/50 dark:bg-dark-950/30">
                     <div>
                         <h2 className="text-xl font-black text-slate-800 dark:text-dark-50">Contribute <span className="text-synapse-600 dark:text-synapse-500">Knowledge</span></h2>
-                        <p className="text-xs text-slate-500 dark:text-dark-400 font-medium">Step {step} of 5 — {STEPS[step - 1].label}</p>
+                        <p className="text-xs text-slate-500 dark:text-dark-400 font-medium">Step {step} of 5 - {STEPS[step - 1].label}</p>
                     </div>
                     <button onClick={onClose} className="p-2 hover:bg-slate-200 dark:hover:bg-dark-800 rounded-xl transition-colors text-slate-400 hover:text-slate-600 dark:hover:text-dark-200">
                         <X size={20} />

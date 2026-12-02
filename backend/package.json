@@ -1,7 +1,7 @@
 {
   "name": "@cortex/backend",
   "version": "0.1.0",
-  "description": "Cortex Cloud Backend — optional auth, sync metadata, and collaboration service. Never required for the desktop app to run.",
+  "description": "Cortex Cloud Backend - optional auth, sync metadata, and collaboration service. Never required for the desktop app to run.",
   "private": true,
   "main": "src/server.js",
   "license": "MIT",

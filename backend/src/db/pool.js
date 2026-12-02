@@ -3,7 +3,7 @@ const config = require('../config');
 
 let pool = null;
 
-// Lazy singleton — nothing connects to Postgres until a query actually runs.
+// Lazy singleton - nothing connects to Postgres until a query actually runs.
 // This lets the app boot (and /health respond) even if no database is configured yet.
 function getPool() {
     if (!pool) {

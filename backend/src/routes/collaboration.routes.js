@@ -9,7 +9,7 @@ const router = Router();
 
 // `authenticate` is applied per-route (not via a blanket router.use) because
 // this router is mounted at the bare '/api/v1' root alongside other domains'
-// routers — a catch-all router.use(authenticate) here would intercept every
+// routers - a catch-all router.use(authenticate) here would intercept every
 // unmatched path under /api/v1 and return 401 instead of letting it fall
 // through to the global 404 handler.
 

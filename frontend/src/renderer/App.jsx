@@ -172,7 +172,7 @@ export default function App() {
 
     // Connectivity status: do an immediate check on mount, then track changes
     useEffect(() => {
-        // First real check — resolves 'checking' state regardless of cached value
+        // First real check - resolves 'checking' state regardless of cached value
         backendStatus.check().then(online => setConnStatus(online ? 'online' : 'offline'));
         // Subscribe to all future status flips
         const unsub = backendStatus.subscribe(online =>
@@ -181,14 +181,14 @@ export default function App() {
         return () => unsub();
     }, []);
 
-    // Storage awareness banner — show once per install after login
+    // Storage awareness banner - show once per install after login
     useEffect(() => {
         if (isAuthenticated && !wasStorageHintShown()) {
             setShowStorageHint(true);
         }
     }, [isAuthenticated]);
 
-    // Offline intelligence prep banner — show on first workspace entry while offline
+    // Offline intelligence prep banner - show on first workspace entry while offline
     useEffect(() => {
         if (!isAuthenticated || appMode !== 'OFFLINE' || activeTab !== 'workspace') {
             setShowOfflinePrep(false);
@@ -460,7 +460,7 @@ export default function App() {
                             ) : (
                                 <div className="border-b border-dark-100/50 dark:border-dark-800/50 pb-3">
 
-                                    {/* "New project" row — always first */}
+                                    {/* "New project" row - always first */}
                                     <button
                                         onClick={() => setShowCreateProject(true)}
                                         className="sidebar-nav-item text-slate-500 dark:text-dark-400 hover:text-slate-800 dark:hover:text-dark-100"

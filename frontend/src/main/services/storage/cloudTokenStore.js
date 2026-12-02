@@ -1,5 +1,5 @@
 /**
- * Cortex — Optional Cloud Session Store
+ * Cortex - Optional Cloud Session Store
  *
  * Persists the cloud account's access/refresh tokens, AES-encrypted at rest
  * with the same device master key used for local notes/documents (see

@@ -22,7 +22,7 @@ const loginSchema = z.object({
 
 const refreshSchema = z.object({
     refreshToken: z.string().min(1),
-    // Optional — if the caller knows which device it's refreshing on, we use
+    // Optional - if the caller knows which device it's refreshing on, we use
     // it to keep devices.last_seen_at fresh. Supabase's refresh flow itself
     // doesn't carry a device id.
     deviceId: z.string().uuid().optional(),
@@ -45,7 +45,7 @@ const verifyEmailConfirmSchema = z.object({
 });
 
 // Uploads this device's RSA-OAEP-wrapped copy of the user's cloud content
-// key (wrapped client-side — see frontend/src/main/services/cloud/contentKey.js).
+// key (wrapped client-side - see frontend/src/main/services/cloud/contentKey.js).
 // The server stores it opaquely and can never unwrap it.
 const setDeviceKeySchema = z.object({
     wrappedUserKey: z.string().min(1),

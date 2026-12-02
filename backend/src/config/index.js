@@ -15,7 +15,7 @@ const config = {
     env: process.env.NODE_ENV || 'development',
     port: Number(process.env.PORT) || 4000,
     // Points at Supabase's Postgres connection string. The repository layer
-    // talks to it via plain `pg`, same as before Supabase was introduced —
+    // talks to it via plain `pg`, same as before Supabase was introduced -
     // Supabase exposes a standard Postgres connection, so only this value
     // (and the schema/RLS policies) changed, not the query layer.
     databaseUrl: process.env.DATABASE_URL || (isTest ? 'postgres://test:test@localhost:5432/cortex_server_test' : undefined),
@@ -23,8 +23,8 @@ const config = {
 
     // Identity is Supabase Auth, not a local users table. `url`/`anonKey`/
     // `serviceRoleKey` are only required lazily, the first time a Supabase
-    // client is actually constructed (see config/supabase.js) — mirrors how
-    // `databaseUrl` above is only required lazily by db/pool.js — so the
+    // client is actually constructed (see config/supabase.js) - mirrors how
+    // `databaseUrl` above is only required lazily by db/pool.js - so the
     // process can still boot (e.g. for `GET /health`) without them set.
     // `jwtSecret` IS required eagerly because every authenticated request
     // needs it to verify the bearer token.

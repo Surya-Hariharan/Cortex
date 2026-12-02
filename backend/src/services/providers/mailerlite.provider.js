@@ -14,7 +14,7 @@ function sleep(ms) {
 // be delivered right now).
 async function send({ to, subject, html, text }) {
     if (!config.mailerlite.apiKey) {
-        logger.warn(`[email:mailerlite] MAILERLITE_API_KEY not set — dropping email to=${to} subject="${subject}".`);
+        logger.warn(`[email:mailerlite] MAILERLITE_API_KEY not set - dropping email to=${to} subject="${subject}".`);
         return;
     }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Applies src/db/migrations/*.sql in filename order, tracking applied
-// migrations in a schema_migrations table. Idempotent — safe to re-run.
+// migrations in a schema_migrations table. Idempotent - safe to re-run.
 
 const fs = require('fs');
 const path = require('path');

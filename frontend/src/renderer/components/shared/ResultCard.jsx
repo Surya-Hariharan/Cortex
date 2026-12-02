@@ -25,7 +25,7 @@ function generateExplanation(result) {
         .filter((w) => w.length > 4)
         .slice(0, 4);
     const pageEst = Math.ceil((result.chunkIndex + 1) * 0.6) + 1;
-    return `Query vector matched this passage at ${pct}% cosine similarity — ${scoreWord}. Key semantic concepts: “${words.join('”, “')}”. Source: chunk #${result.chunkIndex + 1}, approx. page ${pageEst}.`;
+    return `Query vector matched this passage at ${pct}% cosine similarity - ${scoreWord}. Key semantic concepts: “${words.join('”, “')}”. Source: chunk #${result.chunkIndex + 1}, approx. page ${pageEst}.`;
 }
 
 function getScoreColor(score) {

@@ -1,5 +1,5 @@
 /**
- * Cortex — Device Master Key Store
+ * Cortex - Device Master Key Store
  *
  * Manages a randomly-generated 256-bit AES key stored in a local file.
  * Replaces the hostname-derived key which was predictable and lost on OS reinstall.
@@ -51,7 +51,7 @@ function initKeyStore(userDataPath) {
     }
   }
 
-  // First run — generate and persist a random key
+  // First run - generate and persist a random key
   const key = crypto.randomBytes(KEY_LENGTH);
   fs.writeFileSync(_keyFilePath, JSON.stringify({ key: key.toString('hex'), v: 1 }), {
     mode: 0o600,
@@ -80,7 +80,7 @@ function getLegacyKey() {
 }
 
 /**
- * Reset state — used in tests only.
+ * Reset state - used in tests only.
  */
 function _reset(masterKey, legacyKey) {
   _masterKey = masterKey || null;

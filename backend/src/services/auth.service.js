@@ -3,7 +3,7 @@ const devicesRepo = require('../repositories/devices.repository');
 const activityLog = require('./activity-log.service');
 const emailService = require('./email.service');
 // Required as a namespace object (not destructured) so tests can
-// vi.spyOn(supabase, 'supabaseAdmin') and have it take effect here — a
+// vi.spyOn(supabase, 'supabaseAdmin') and have it take effect here - a
 // destructured const would capture the original function reference at
 // require-time, before any spy is installed (see tests/unit/auth.service.test.js).
 const supabase = require('../config/supabase');
@@ -35,7 +35,7 @@ async function register({ email, password, full_name: fullName, device }) {
     }
     const user = created.user;
 
-    // admin.createUser doesn't return a session — sign in immediately so
+    // admin.createUser doesn't return a session - sign in immediately so
     // registration also logs the user in, matching the old behaviour.
     const { data: signedIn, error: signInErr } = await supabase.supabaseAnon().auth.signInWithPassword({ email, password });
     if (signInErr || !signedIn?.session) {
@@ -63,7 +63,7 @@ async function login({ email, password, device }) {
     const deviceRow = await devicesRepo.upsertDevice({ userId: data.user.id, ...device });
     await activityLog.record(data.user.id, 'login', { resourceType: 'device', resourceId: deviceRow.id });
 
-    // Best-effort — email.service.js never throws, so a flaky email provider
+    // Best-effort - email.service.js never throws, so a flaky email provider
     // can't fail login.
     await emailService.sendLoginNotificationEmail(data.user.email, { deviceName: deviceRow.name });
     if (isNewDevice) {
@@ -132,7 +132,7 @@ async function confirmEmailVerification(email, token) {
     return { success: true };
 }
 
-// Always returns the same shape regardless of whether the email exists —
+// Always returns the same shape regardless of whether the email exists -
 // prevents account enumeration via the forgot-password flow.
 async function requestPasswordReset(email) {
     const { data, error } = await supabase.supabaseAdmin().auth.admin.generateLink({ type: 'recovery', email });
@@ -154,7 +154,7 @@ async function resetPassword({ email, token, new_password: newPassword }) {
     const { error: updateErr } = await admin.auth.admin.updateUserById(data.user.id, { password: newPassword });
     if (updateErr) throw new ApiError(500, 'reset_failed', 'Could not update password.');
 
-    // Revoke every existing session — matches the old behaviour of revoking
+    // Revoke every existing session - matches the old behaviour of revoking
     // all device sessions on a successful password reset.
     if (data.session?.access_token) {
         await admin.auth.admin.signOut(data.session.access_token, 'global').catch(() => {});

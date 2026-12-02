@@ -1,6 +1,6 @@
 /**
  * Brute-force cosine similarity vector search.
- * For 100 docs × 384 dims, this runs in <1ms — no FAISS needed.
+ * For 100 docs × 384 dims, this runs in <1ms - no FAISS needed.
  */
 
 /**

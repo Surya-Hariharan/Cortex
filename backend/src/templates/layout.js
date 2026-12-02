@@ -1,4 +1,4 @@
-// Single shared HTML shell so every transactional email looks consistent —
+// Single shared HTML shell so every transactional email looks consistent -
 // this is the "centralized template management" piece: change branding once,
 // here, rather than in each individual template.
 function renderLayout({ title, bodyHtml, preheader = '' }) {

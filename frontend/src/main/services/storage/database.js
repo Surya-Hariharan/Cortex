@@ -108,7 +108,7 @@ function initializeDatabase(dbPath) {
     );
 
     -- Small generic key/value store for sync-engine bookkeeping that doesn't
-    -- fit the tables above — currently just the incremental-pull cursor.
+    -- fit the tables above - currently just the incremental-pull cursor.
     CREATE TABLE IF NOT EXISTS cortex_sync_state (
       key TEXT PRIMARY KEY,
       value TEXT
@@ -118,7 +118,7 @@ function initializeDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_embeddings_doc_id ON embeddings(doc_id);
   `);
 
-    // Additive columns for optional cloud sync — better-sqlite3 has no
+    // Additive columns for optional cloud sync - better-sqlite3 has no
     // "ALTER TABLE ... ADD COLUMN IF NOT EXISTS", so guard with a
     // column-existence check (keeps this idempotent across app restarts).
     const ensureColumn = (table, column, ddl) => {
@@ -131,7 +131,7 @@ function initializeDatabase(dbPath) {
     // pre-existing local data is picked up automatically the first time
     // cloud sync is enabled.
     ensureColumn('notes', 'dirty', 'dirty INTEGER NOT NULL DEFAULT 1');
-    // notes.id is a per-device AUTOINCREMENT integer — not safe to use as a
+    // notes.id is a per-device AUTOINCREMENT integer - not safe to use as a
     // cross-device sync identity (two offline devices can both mint "note
     // #7"). sync_id is a UUID assigned lazily the first time a note is
     // synced (see ensureNoteSyncId) and is what actually travels to the
@@ -308,7 +308,7 @@ class DatabaseWrapper {
     }
 
     // ── Optional cloud sync (dirty-tracking + tombstones) ────────────────
-    // Used only by services/cloud/syncEngine.js — every method here is a
+    // Used only by services/cloud/syncEngine.js - every method here is a
     // no-op from the local-first app's point of view when cloud sync is
     // disabled, since nothing calls them.
 

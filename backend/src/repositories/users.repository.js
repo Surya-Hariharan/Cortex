@@ -1,12 +1,12 @@
 const { query } = require('../db/pool');
 
 // Identity (email, password, email-confirmation state) lives in Supabase
-// Auth's `auth.users` — this repository only owns the `user_profiles` row
+// Auth's `auth.users` - this repository only owns the `user_profiles` row
 // (display name, avatar, preferences, subscription), which FKs to it.
 //
 // findByEmail/findById below read directly from `auth.users` via the same
 // `pg` connection (the server's Postgres role can see it) rather than the
-// paginated Admin API — identity *mutations* (create/delete/update
+// paginated Admin API - identity *mutations* (create/delete/update
 // password/sessions) go through supabaseAdmin instead, see auth.service.js.
 
 async function findByEmail(email) {

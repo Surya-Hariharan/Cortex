@@ -1,6 +1,6 @@
 const rateLimit = require('express-rate-limit');
 
-// General API limiter — generous, just a backstop.
+// General API limiter - generous, just a backstop.
 const apiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 300,

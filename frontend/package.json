@@ -1,7 +1,7 @@
 {
   "name": "cortex",
   "version": "1.0.0",
-  "description": "Cortex — Offline AI Productivity Platform for Students",
+  "description": "Cortex - Offline AI Productivity Platform for Students",
   "main": "src/main/index.js",
   "author": "Surya Hariharan",
   "license": "MIT",

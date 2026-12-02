@@ -98,8 +98,8 @@ async function createInvitation(workspaceId, inviterId, { inviteeEmail, role }) 
     if (invitee) {
         await notificationsRepo.create(invitee.id, 'workspace_invite', { workspaceId, invitationId: invitation.id });
     }
-    // The invite link/token is only ever emailed — never returned in the
-    // API response — so a compromised "list invitations" endpoint can't
+    // The invite link/token is only ever emailed - never returned in the
+    // API response - so a compromised "list invitations" endpoint can't
     // leak usable invite tokens.
     await emailService.sendWorkspaceInvitationEmail(inviteeEmail, workspace.name, `cortex://invite/${token}`);
 

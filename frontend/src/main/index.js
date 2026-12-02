@@ -122,12 +122,18 @@ function startCloudSyncLoop() {
 function sessionFilePath() {
     return path.join(app.getPath('userData'), 'cortex-session.json');
 }
-function readSession() {
+function readSessionRecord() {
     try { return JSON.parse(fs.readFileSync(sessionFilePath(), 'utf8')); }
     catch { return null; }
 }
-function writeSession(profile) {
-    fs.writeFileSync(sessionFilePath(), JSON.stringify(profile));
+function readSession() {
+    const record = readSessionRecord();
+    if (!record) return null;
+    const { localOwnerId, ...profile } = record;
+    return profile;
+}
+function writeSession(profile, localOwnerId = readSessionRecord()?.localOwnerId) {
+    fs.writeFileSync(sessionFilePath(), JSON.stringify({ ...profile, localOwnerId }));
 }
 function deleteSession() {
     const f = sessionFilePath();
@@ -138,8 +144,8 @@ function deleteSession() {
 const { initKeyStore } = require('./services/storage/keyStore');
 const { initializeDatabase, getDatabase } = require('./services/storage/database');
 const { EmbeddingsEngine } = require('./services/ai/embeddings');
-const { extractPdfText } = require('./services/storage/pdfHandler');
-const { ragSearch } = require('./services/ai/ragPipeline');
+const { normalizePdf } = require('./services/storage/pdfHandler');
+const { searchLocalPdf } = require('./services/storage/localPdfSearch');
 const { PeerDiscovery } = require('./services/network/peerDiscovery');
 
 // Optional cloud backend (backend) - never required for the app to run.
@@ -337,7 +343,8 @@ function registerIpcHandlers() {
                 return { status: 400, data: { detail: 'Email already registered.' } };
             }
             const hash = await bcrypt.hash(password, 12);
-            db.createUser(email, hash, full_name);
+            const userId = db.createUser(email, hash, full_name);
+            writeSession({ email, full_name }, userId);
             return {
                 status: 200,
                 data: {
@@ -364,6 +371,7 @@ function registerIpcHandlers() {
             if (!match) {
                 return { status: 400, data: { detail: 'Invalid credentials.' } };
             }
+            writeSession({ email: user.email, full_name: user.full_name }, user.id);
             return {
                 status: 200,
                 data: {
@@ -579,17 +587,28 @@ function registerIpcHandlers() {
     ipcMain.handle('zoom-get', () => mainWindow ? Math.round(mainWindow.webContents.getZoomFactor() * 100) : 100);
 
     // ── Search ──────────────────────────────────────────────────────────────
-    ipcMain.handle('search', async (_event, query) => {
+    function pdfScope(stream) {
+        const ownerId = readSessionRecord()?.localOwnerId;
+        if (!Number.isSafeInteger(ownerId) || ownerId < 1) throw new Error('Sign in with your local Cortex account to use the document library.');
+        const streamId = stream ?? 'general';
+        if (typeof streamId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(streamId)) throw new Error('Invalid document stream.');
+        return { ownerId, streamId };
+    }
+
+    ipcMain.handle('search', async (_event, query, stream) => {
         try {
-            if (!embeddingsEngine?.isReady()) return { error: 'AI engine not ready. Run npm run rebuild, then restart.' };
-            const results = await ragSearch(query, embeddingsEngine, getDatabase());
-            return { results };
+            if (typeof query !== 'string' || !query.trim() || query.length > 2000) throw new Error('Enter a search query of up to 2,000 characters.');
+            const { ownerId, streamId } = pdfScope(stream);
+            return { results: searchLocalPdf(query, getDatabase().localPdfChunks(ownerId, streamId)) };
         } catch (e) { return { error: e.message }; }
     });
 
-    // ── Upload PDF - local-only path while backend is being redesigned ──────
-    ipcMain.handle('upload-pdf', async () => {
+    let pdfImportInProgress = false;
+    ipcMain.handle('upload-pdf', async (_event, stream) => {
+        if (pdfImportInProgress) return { error: 'A PDF import is already running.' };
+        pdfImportInProgress = true;
         try {
+            const { ownerId, streamId } = pdfScope(stream);
             const db = getDatabase();
             if (!db) return { error: 'Local storage is not ready.' };
             const result = await dialog.showOpenDialog(mainWindow, {
@@ -599,16 +618,56 @@ function registerIpcHandlers() {
             if (result.canceled || result.filePaths.length === 0) return { canceled: true };
 
             const filePath = result.filePaths[0];
-            const chunks = await extractPdfText(filePath);
+            const pdf = await normalizePdf(filePath);
+            if (readSessionRecord()?.localOwnerId !== ownerId) throw new Error('The local account changed during import.');
             const title = path.parse(filePath).name;
-            const documents = [];
-            for (const chunk of chunks) {
-                const vector = embeddingsEngine?.isReady() ? await embeddingsEngine.embed(chunk.content) : null;
-                documents.push({ ...chunk, title, subject: 'Uploaded', vector });
-            }
-            db.insertBatch(documents);
-            return { success: true, title, chunks: chunks.length, source: 'local' };
+            const saved = db.saveLocalPdf(ownerId, streamId, title, pdf);
+            return { success: true, title, chunks: pdf.chunks.length, source: 'local', duplicate: saved.duplicate,
+                pagesNeedingReview: pdf.pagesNeedingReview };
         } catch (e) { return { error: e.message }; }
+        finally { pdfImportInProgress = false; }
+    });
+
+    ipcMain.handle('save-original-pdf', async (_event, sourceId, stream) => {
+        try {
+            const { ownerId, streamId } = pdfScope(stream);
+            if (!Number.isSafeInteger(sourceId) || sourceId < 1) throw new Error('Invalid PDF.');
+            const pdf = getDatabase().getLocalPdf(ownerId, streamId, sourceId);
+            if (!pdf) throw new Error('This PDF is unavailable in the current stream.');
+            const result = await dialog.showSaveDialog(mainWindow, {
+                defaultPath: `${path.basename(pdf.title)}.pdf`,
+                filters: [{ name: 'PDF documents', extensions: ['pdf'] }],
+            });
+            if (result.canceled || !result.filePath) return { canceled: true };
+            if (readSessionRecord()?.localOwnerId !== ownerId) throw new Error('The local account changed during export.');
+            await fs.promises.writeFile(result.filePath, pdf.original);
+            return { success: true };
+        } catch (e) { return { error: e.message }; }
+    });
+
+    ipcMain.handle('list-local-pdfs', (_event, stream) => {
+        try {
+            const { ownerId, streamId } = pdfScope(stream);
+            return { documents: getDatabase().listLocalPdfs(ownerId, streamId) };
+        } catch (e) { return { error: e.message }; }
+    });
+
+    let pdfDeleteInProgress = false;
+    ipcMain.handle('delete-local-pdf', async (_event, sourceId, stream) => {
+        if (pdfDeleteInProgress) return { error: 'A document deletion is already pending.' };
+        pdfDeleteInProgress = true;
+        try {
+            const { ownerId, streamId } = pdfScope(stream);
+            if (!Number.isSafeInteger(sourceId) || sourceId < 1) throw new Error('Invalid PDF.');
+            const { response } = await dialog.showMessageBox(mainWindow, {
+                type: 'warning', message: 'Delete this PDF from your local library?',
+                buttons: ['Cancel', 'Delete'], defaultId: 0, cancelId: 0,
+            });
+            if (response !== 1) return { canceled: true };
+            if (readSessionRecord()?.localOwnerId !== ownerId) throw new Error('The local account changed during deletion.');
+            return { deleted: getDatabase().deleteLocalPdf(ownerId, streamId, sourceId) };
+        } catch (e) { return { error: e.message }; }
+        finally { pdfDeleteInProgress = false; }
     });
 
     // ── Stats - local DB only ────────────────────────────────────────────────
@@ -634,11 +693,7 @@ function registerIpcHandlers() {
     });
 
     // ── Network ─────────────────────────────────────────────────────────────
-    ipcMain.handle('share-to-network', async (_event, _docId) => {
-        await new Promise((r) => setTimeout(r, 800));
-        const peers = peerDiscovery?.getPeers().filter((p) => p.status === 'online') ?? [];
-        return { success: true, peersReached: peers.length };
-    });
+    ipcMain.handle('share-to-network', () => ({ success: false, error: 'Peer discovery is available. Document transfer is unavailable.' }));
 
     ipcMain.handle('get-peers', () => {
         const real = peerDiscovery?.getPeers() ?? [];
@@ -647,11 +702,9 @@ function registerIpcHandlers() {
 
     ipcMain.handle('mesh-start', () => {
         if (!peerDiscovery) {
-            peerDiscovery = new PeerDiscovery();
+            peerDiscovery = new PeerDiscovery({ identityPath: path.join(app.getPath('userData'), 'cortex-peer-identity.json') });
         }
         peerDiscovery.start();
-        const stats = getDatabase()?.getStats();
-        if (stats) peerDiscovery.setDocCount(stats.documents);
         return { success: true };
     });
 

@@ -255,9 +255,12 @@ export default function App() {
     const uploadPdf = async () => {
         if (window.electronAPI) {
             try {
-                const result = await window.electronAPI.uploadPdf();
+                const result = await window.electronAPI.uploadPdf(userStream);
                 if (result && result.success) {
-                    showToast(`Indexed "${result.title}" (${result.chunks} chunks)`);
+                    if (result.duplicate) showToast(`"${result.title}" is already in this stream.`);
+                    else if (result.pagesNeedingReview?.length) showToast(`Saved "${result.title}". ${result.pagesNeedingReview.length} page(s) need OCR or review.`, 'info');
+                    else showToast(`Indexed "${result.title}" (${result.chunks} chunks)`);
+                    return true;
                 } else if (result && result.error) {
                     showToast(result.error, 'error');
                 }

@@ -10,17 +10,20 @@ Use Node.js 22 or later. From this directory, copy [the environment template](.e
 
 | Setting | Purpose |
 | --- | --- |
-| `SUPABASE_JWT_SECRET` | Legacy HS256 secret used for bearer verification. Required at API startup. |
+| `SUPABASE_JWT_SECRET` | Optional legacy HS256 verification key. Tokens without a configured local verification key are validated by Supabase Auth. |
 | `SUPABASE_URL` and `SUPABASE_ANON_KEY` | Identify the project and support sign-in, refresh, and verification. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only credential for account administration. |
 | `DATABASE_URL` | Supabase PostgreSQL connection string for migrations and API queries. |
 | `PORT` and `CORS_ORIGINS` | Listening port, which defaults to 4000, and optional browser origin allowlist. |
+| `IDENTITY_PORT` and `CATALOG_PORT` | Ports for standalone deployments. Defaults are 4001 and 4002. |
 
 ```sh
 npm ci
 npm run migrate
 npm start
 ```
+
+The compatibility entry point serves the desktop's current API on port 4000. To run the new service entry points independently, start `npm run start:auth` and `npm run start:catalog` in separate terminals. Their prefixes are `/api/v1/auth` and `/api/v1/rag`. The Catalog deployment needs the project URL and public API key. It runs catalog RPCs under the user's JWT and needs no database password or Supabase service-role key.
 
 <details>
 <summary>Configure email delivery and remote access</summary>

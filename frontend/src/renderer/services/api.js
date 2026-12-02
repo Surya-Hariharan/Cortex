@@ -56,11 +56,11 @@ export const workspacePages = {
 const notAvailable = (name) => () =>
     Promise.reject(Object.assign(new Error(`${name} is not available in this release.`), { notAvailable: true }));
 
-// Future release: documents
 export const documents = {
     upload: notAvailable('documents.upload'),
-    list: () => Promise.resolve([]),
-    delete: notAvailable('documents.delete'),
+    list: (stream) => workspaceRequest('listLocalPdfs', [stream], { documents: [] }),
+    delete: (id, stream) => workspaceRequest('deleteLocalPdf', [id, stream], { canceled: true }),
+    saveOriginal: (id, stream) => workspaceRequest('saveOriginalPdf', [id, stream], { canceled: true }),
     reindex: notAvailable('documents.reindex'),
 };
 
@@ -79,9 +79,8 @@ export const projects = {
     delete: notAvailable('projects.delete'),
 };
 
-// Future release: search
 export const search = {
-    query: () => Promise.resolve({ results: [] }),
+    query: (query, stream) => workspaceRequest('search', [query, stream], { results: [] }),
 };
 
 // Future release: chat

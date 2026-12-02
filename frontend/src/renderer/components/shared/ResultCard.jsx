@@ -16,16 +16,7 @@ const SUBJECT_COLORS = {
 const DEFAULT_COLOR = { bg: 'bg-dark-100 dark:bg-dark-800', text: 'text-dark-600 dark:text-dark-300', border: 'border-dark-200 dark:border-dark-700' };
 
 function generateExplanation(result) {
-    const pct = result.relevancePercent;
-    const scoreWord = pct >= 85 ? 'highly relevant' : pct >= 65 ? 'semantically similar' : 'partially matching';
-    const words = result.content
-        .toLowerCase()
-        .replace(/[^\w\s]/g, '')
-        .split(/\s+/)
-        .filter((w) => w.length > 4)
-        .slice(0, 4);
-    const pageEst = Math.ceil((result.chunkIndex + 1) * 0.6) + 1;
-    return `Query vector matched this passage at ${pct}% cosine similarity - ${scoreWord}. Key semantic concepts: “${words.join('”, “')}”. Source: chunk #${result.chunkIndex + 1}, approx. page ${pageEst}.`;
+    return result.relevancePercent + '% of the query terms match this passage.';
 }
 
 function getScoreColor(score) {
@@ -36,31 +27,24 @@ function getScoreColor(score) {
 }
 
 export default function ResultCard({ result, index, onToast }) {
-    const [sharing, setSharing] = useState(false);
-    const [shared, setShared] = useState(false);
+    const [saving, setSaving] = useState(false);
     const [isExpanded, setIsExpanded] = useState(false);
 
     const colors = SUBJECT_COLORS[result.subject] || DEFAULT_COLOR;
     const scoreColor = getScoreColor(result.score);
     const delay = `stagger-${Math.min(index + 1, 5)}`;
 
-    const handleShare = async () => {
-        if (sharing || shared) return;
-        setSharing(true);
-
+    const saveOriginal = async () => {
+        if (saving) return;
+        setSaving(true);
         try {
-            if (window.electronAPI) {
-                await window.electronAPI.shareToNetwork(result.docId);
-            } else {
-                await new Promise((r) => setTimeout(r, 1500));
-            }
-            setShared(true);
-            onToast('Shared to network successfully!');
-            setTimeout(() => setShared(false), 4000);
-        } catch (err) {
-            onToast('Failed to share', 'error');
+            const response = await window.electronAPI.saveOriginalPdf(result.docId, result.stream);
+            if (response.error) throw new Error(response.error);
+            if (response.success) onToast?.('Original PDF saved.', 'success');
+        } catch (error) {
+            onToast?.(error.message, 'error');
         } finally {
-            setSharing(false);
+            setSaving(false);
         }
     };
 
@@ -80,7 +64,7 @@ export default function ResultCard({ result, index, onToast }) {
                             <span className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-md border ${colors.bg} ${colors.text} ${colors.border}`}>
                                 {result.subject}
                             </span>
-                            <span className="text-[10px] text-dark-400 dark:text-dark-500 font-medium">Chunk {result.chunkIndex + 1}</span>
+                            <span className="text-[10px] text-dark-400 dark:text-dark-500 font-medium">Page {result.pageNumber}</span>
                         </div>
                     </div>
                 </div>
@@ -153,46 +137,10 @@ export default function ResultCard({ result, index, onToast }) {
                 ))}
             </div>
 
-            {/* Share Action */}
-            <div className="flex items-center justify-between mt-2 pt-2 border-t border-dark-100/50 dark:border-dark-800/50">
-                <div className="text-[10px] text-dark-400 dark:text-dark-500 font-mono font-medium">
-                    Score: {result.score.toFixed(3)}
-                </div>
-
-                <button
-                    onClick={handleShare}
-                    disabled={sharing}
-                    className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all duration-200 ${shared
-                        ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800'
-                        : sharing
-                            ? 'bg-synapse-50 dark:bg-synapse-900/20 text-synapse-500 dark:text-synapse-400 border border-synapse-200 dark:border-synapse-800'
-                            : 'text-dark-500 dark:text-dark-400 hover:text-synapse-600 dark:hover:text-synapse-400 bg-dark-50 dark:bg-dark-900 hover:bg-synapse-50 dark:hover:bg-synapse-900/30 border border-dark-200 dark:border-dark-700 hover:border-synapse-200 dark:hover:border-synapse-800'
-                        }`}
-                >
-                    {sharing ? (
-                        <>
-                            <div className="w-3 h-3 border-[1.5px] border-synapse-400/30 border-t-synapse-400 rounded-full animate-spin-slow" />
-                            Sharing...
-                        </>
-                    ) : shared ? (
-                        <>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <polyline points="20 6 9 17 4 12" />
-                            </svg>
-                            Shared!
-                        </>
-                    ) : (
-                        <>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <circle cx="18" cy="5" r="3" />
-                                <circle cx="6" cy="12" r="3" />
-                                <circle cx="18" cy="19" r="3" />
-                                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                            </svg>
-                            Share to Network
-                        </>
-                    )}
+            <div className="flex justify-end mt-2 pt-2 border-t border-dark-100/50 dark:border-dark-800/50">
+                <button type="button" disabled={saving} onClick={saveOriginal}
+                    className="rounded-lg border border-dark-200 px-3 py-1 text-xs font-semibold dark:border-dark-700">
+                    {saving ? 'Saving…' : 'Save original PDF'}
                 </button>
             </div>
         </div>

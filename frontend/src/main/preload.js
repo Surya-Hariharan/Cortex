@@ -2,8 +2,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
     // ── Legacy IPC (kept for compatibility) ───────────────────────────────────
-    search: (query) => ipcRenderer.invoke('search', query),
-    uploadPdf: (userId) => ipcRenderer.invoke('upload-pdf', userId),
+    search: (query, stream) => ipcRenderer.invoke('search', query, stream),
+    uploadPdf: (stream) => ipcRenderer.invoke('upload-pdf', stream),
+    saveOriginalPdf: (sourceId, stream) => ipcRenderer.invoke('save-original-pdf', sourceId, stream),
+    listLocalPdfs: (stream) => ipcRenderer.invoke('list-local-pdfs', stream),
+    deleteLocalPdf: (sourceId, stream) => ipcRenderer.invoke('delete-local-pdf', sourceId, stream),
     getStats: () => ipcRenderer.invoke('get-stats'),
     shareToNetwork: (docId) => ipcRenderer.invoke('share-to-network', docId),
     getPeers: () => ipcRenderer.invoke('get-peers'),

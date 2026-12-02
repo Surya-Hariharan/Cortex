@@ -2,14 +2,11 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Plus, Zap, X, Check, Paperclip, FolderPlus, Cloud, GraduationCap, ChevronDown } from 'lucide-react';
 import PromptBar from '../shared/PromptBar';
 import ResultCard from '../shared/ResultCard';
-import { search as searchApi, chat as chatApi, documents as docsApi, getUserId } from '../../services/api.js';
+import { search as searchApi } from '../../services/api.js';
 import { useCore } from '../../context/CoreContext.jsx';
 
 const SEARCH_STAGES = [
-    'Tokenizing query…',
-    'Running ONNX inference…',
-    'Searching 384-dim vector space…',
-    'Synthesizing answer…',
+    'Searching this stream…',
 ];
 
 const OFFLINE_MODELS = [
@@ -25,7 +22,7 @@ const ONLINE_MODELS = [
     { id: 'groq',   label: 'Groq',   description: 'Groq Fast Inference' },
 ];
 
-export default function SearchTab({ onToast, savedState, onFirstSearch, onSearchComplete }) {
+export default function SearchTab({ onToast, onUploadPdf, userStream, savedState, onFirstSearch, onSearchComplete }) {
     const { isInternetOnline } = useCore();
 
     const [query, setQuery] = useState('');
@@ -34,16 +31,13 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
     const [searchStage, setSearchStage] = useState(-1);
     const [selectedModel, setSelectedModel] = useState(null);
     const [menu, setMenu] = useState(null);
-    const [attachedFile, setAttachedFile] = useState(null); // { name, status: 'uploading'|'ready'|'error' }
 
     const inputRef = useRef(null);
     const messagesEndRef = useRef(null);
-    const streamAbortRef = useRef(null);
     const pendingSearchRef = useRef(null);
     const stageTimerRef = useRef(null);
     const firstSearchReportedRef = useRef(!!savedState?.query);
     const dropdownRef = useRef(null);
-    const fileInputRef = useRef(null);
 
     const models = isInternetOnline ? ONLINE_MODELS : OFFLINE_MODELS;
 
@@ -67,7 +61,6 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
     useEffect(() => () => {
         pendingSearchRef.current = null;
         clearInterval(stageTimerRef.current);
-        streamAbortRef.current?.abort();
     }, []);
 
     // Restore saved state as chat messages
@@ -92,7 +85,6 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
     const submitQuery = useCallback(async (userQuery) => {
         if (!userQuery.trim() || pendingSearchRef.current) return;
 
-        if (streamAbortRef.current) { streamAbortRef.current.abort(); streamAbortRef.current = null; }
         if (stageTimerRef.current) clearInterval(stageTimerRef.current);
 
         const aiMsgId = `ai-${Date.now()}`;
@@ -119,7 +111,7 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
 
         try {
             const [res] = await Promise.all([
-                searchApi.query(userQuery),
+                searchApi.query(userQuery, userStream),
                 new Promise(r => setTimeout(r, 640)),
             ]);
             if (pendingSearchRef.current !== pendingSearch) return;
@@ -128,36 +120,23 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
 
             const uiResults = (res.results || []).map((r, idx) => ({
                 rank: idx + 1,
-                docId: r.document_id,
-                title: r.document_title || r.filename || 'Untitled',
-                subject: r.filename || r.document_title || 'Library',
+                docId: r.docId,
+                title: r.title,
+                subject: 'Library',
                 content: r.content,
                 score: r.score,
                 relevancePercent: Math.round(r.score * 100),
-                chunkIndex: r.chunk_index,
+                chunkIndex: r.chunkIndex,
+                pageNumber: r.pageNumber,
+                stream: userStream,
             }));
 
             onSearchComplete?.({ query: userQuery, results: uiResults.slice(0, 3), searchMeta: { total: res.total || uiResults.length } });
 
             if (uiResults.length > 0) {
-                setMessages(prev => prev.map(m => m.id === aiMsgId ? { ...m, results: uiResults } : m));
-                const userId = getUserId();
-                streamAbortRef.current = chatApi.stream(
-                    { query: userQuery, user_id: userId || 'local-user' },
-                    (token) => setMessages(prev => prev.map(m =>
-                        m.id === aiMsgId ? { ...m, content: (m.content || '') + token } : m
-                    )),
-                    () => {
-                        streamAbortRef.current = null;
-                        setMessages(prev => prev.map(m => m.id === aiMsgId ? { ...m, isStreaming: false } : m));
-                    },
-                    (err) => {
-                        console.warn('[SearchTab] stream error:', err);
-                        setMessages(prev => prev.map(m =>
-                            m.id === aiMsgId ? { ...m, isStreaming: false, content: m.content || 'No response available.' } : m
-                        ));
-                    },
-                );
+                setMessages(prev => prev.map(m => m.id === aiMsgId
+                    ? { ...m, results: uiResults, content: 'Matching passages from this stream.', isStreaming: false }
+                    : m));
             } else {
                 setMessages(prev => prev.map(m =>
                     m.id === aiMsgId ? { ...m, isStreaming: false, content: 'No relevant documents found in your library. Try uploading more study materials.' } : m
@@ -177,7 +156,7 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                 setSearchStage(-1);
             }
         }
-    }, [onFirstSearch, onSearchComplete, onToast]);
+    }, [onFirstSearch, onSearchComplete, onToast, userStream]);
 
     const stopSearch = () => {
         const pendingSearch = pendingSearchRef.current;
@@ -197,22 +176,6 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
         submitQuery(q);
     };
 
-    const handleFileSelect = useCallback(async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        e.target.value = '';                    // allow re-selecting the same file
-        setAttachedFile({ name: file.name, status: 'uploading' });
-        try {
-            const userId = getUserId();
-            await docsApi.upload(file, userId);
-            setAttachedFile({ name: file.name, status: 'ready' });
-            onToast?.(`"${file.name}" uploaded successfully`, 'success');
-        } catch (err) {
-            setAttachedFile({ name: file.name, status: 'error' });
-            onToast?.(`Upload failed: ${err.message}`, 'error');
-        }
-    }, [onToast]);
-
     const promptBox = (
 
                     <PromptBar
@@ -223,24 +186,6 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                         inputRef={inputRef}
                         busy={isSearching}
                         onStop={stopSearch}
-                        attachments={attachedFile && (
-                            <div className="flex min-w-0">
-                                <div className={`inline-flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1 text-xs font-medium
-                                    ${attachedFile.status === 'uploading' ? 'border-amber-200 text-amber-700 dark:border-amber-700/50 dark:text-amber-300' :
-                                      attachedFile.status === 'error' ? 'border-red-200 text-red-700 dark:border-red-700/50 dark:text-red-300' :
-                                      'border-emerald-200 text-emerald-700 dark:border-emerald-700/50 dark:text-emerald-300'}`}>
-                                    {attachedFile.status === 'uploading'
-                                        ? <span role="status" aria-label="Uploading file" className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-amber-300 border-t-amber-600" />
-                                        : <Paperclip size={12} className="shrink-0" />}
-                                    <span className="truncate">{attachedFile.name}</span>
-                                    {attachedFile.status !== 'uploading' && (
-                                        <button type="button" aria-label="Remove attachment" onClick={() => setAttachedFile(null)}>
-                                            <X size={12} />
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        )}
                     >
                         <div
                             ref={dropdownRef}
@@ -275,12 +220,12 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                             {menu === 'sources' && (
                                 <div className="cortex-prompt__menu" role="group" aria-label="Sources">
                                     {[
-                                        { label: 'Upload File', icon: Paperclip, action: () => fileInputRef.current?.click() },
+                                        { label: 'Import PDF', icon: Paperclip, action: onUploadPdf },
                                         { label: 'Upload Folder', icon: FolderPlus, action: () => onToast?.('Folder upload coming soon', 'info') },
                                         { label: 'Connect Drive', icon: Cloud, action: () => onToast?.('Google Drive integration coming soon', 'info') },
                                         { label: 'Connect Hub', icon: GraduationCap, action: () => onToast?.('Campus Hub integration coming soon', 'info') },
                                     ].map(({ label, icon: Icon, action }) => (
-                                        <button key={label} type="button" className="cortex-prompt__option" onClick={() => { setMenu(null); action(); }}>
+                                        <button key={label} type="button" className="cortex-prompt__option" onClick={() => { setMenu(null); action?.(); }}>
                                             <Icon size={15} className="shrink-0" />
                                             {label}
                                         </button>
@@ -306,7 +251,6 @@ export default function SearchTab({ onToast, savedState, onFirstSearch, onSearch
                                     ))}
                                 </div>
                             )}
-                            <input ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.md" className="hidden" onChange={handleFileSelect} />
                         </div>
                     </PromptBar>
     );

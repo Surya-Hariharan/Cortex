@@ -7,7 +7,6 @@ const config = require('./index');
 // the moment a caller actually needs to talk to Supabase.
 
 let _admin = null;
-let _anon = null;
 
 // Service-role key - full access, bypasses RLS. Server-only, never sent to
 // the desktop app. Used for admin user management (create/delete/getUserById,
@@ -29,15 +28,13 @@ function supabaseAdmin() {
 // credential checks (signInWithPassword, refreshSession, verifyOtp). These
 // are the operations Supabase Auth itself gates, as opposed to admin actions.
 function supabaseAnon() {
-    if (!_anon) {
-        if (!config.supabase.url || !config.supabase.anonKey) {
-            throw new Error('[config] SUPABASE_URL and SUPABASE_ANON_KEY are required for this operation.');
-        }
-        _anon = createClient(config.supabase.url, config.supabase.anonKey, {
-            auth: { autoRefreshToken: false, persistSession: false },
-        });
+    if (!config.supabase.url || !config.supabase.anonKey) {
+        throw new Error('[config] SUPABASE_URL and SUPABASE_ANON_KEY are required for this operation.');
     }
-    return _anon;
+    // Sign-in and refresh mutate the SDK client's in-memory session.
+    return createClient(config.supabase.url, config.supabase.anonKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+    });
 }
 
 module.exports = { supabaseAdmin, supabaseAnon };

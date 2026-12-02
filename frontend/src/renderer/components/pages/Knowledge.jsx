@@ -44,7 +44,8 @@ export default function Knowledge({ onToast, onUploadPdf, userStream, chatKey, s
             <div className="flex-1 overflow-hidden">
                 {activeTab === 'search' && (
                     <SearchTab
-                        key={chatKey}
+                        key={`${chatKey}-${userStream}`}
+                        userStream={userStream}
                         savedState={savedChatState}
                         onToast={onToast}
                         onUploadPdf={onUploadPdf}
@@ -52,7 +53,7 @@ export default function Knowledge({ onToast, onUploadPdf, userStream, chatKey, s
                         onSearchComplete={onSearchComplete}
                     />
                 )}
-                {activeTab === 'library' && <Library onUploadPdf={onUploadPdf} onToast={onToast} />}
+                {activeTab === 'library' && <Library key={userStream} userStream={userStream} onUploadPdf={onUploadPdf} onToast={onToast} />}
                 {activeTab === 'campus-hub' && <AcademicHub userStream={userStream} />}
             </div>
         </div>

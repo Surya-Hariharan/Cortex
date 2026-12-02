@@ -4,13 +4,6 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../.env'), quiet: t
 
 const isTest = process.env.NODE_ENV === 'test';
 
-function required(name, fallbackForTest) {
-    const value = process.env[name];
-    if (value) return value;
-    if (isTest && fallbackForTest !== undefined) return fallbackForTest;
-    throw new Error(`[config] Missing required environment variable: ${name}`);
-}
-
 const config = {
     env: process.env.NODE_ENV || 'development',
     port: Number(process.env.PORT) || 4000,
@@ -26,13 +19,11 @@ const config = {
     // client is actually constructed (see config/supabase.js) - mirrors how
     // `databaseUrl` above is only required lazily by db/pool.js - so the
     // process can still boot (e.g. for `GET /health`) without them set.
-    // `jwtSecret` IS required eagerly because every authenticated request
-    // needs it to verify the bearer token.
     supabase: {
         url: process.env.SUPABASE_URL || (isTest ? 'https://test.supabase.co' : undefined),
         anonKey: process.env.SUPABASE_ANON_KEY || (isTest ? 'test-anon-key' : undefined),
         serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || (isTest ? 'test-service-role-key' : undefined),
-        jwtSecret: required('SUPABASE_JWT_SECRET', 'test-only-secret-not-for-production'),
+        jwtSecret: process.env.SUPABASE_JWT_SECRET || (isTest ? 'test-only-secret-not-for-production' : undefined),
     },
 
     emailProvider: process.env.EMAIL_PROVIDER || 'console',

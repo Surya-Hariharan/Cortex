@@ -2,12 +2,11 @@ const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const config = require('./config');
-const routes = require('./routes');
 const { apiLimiter } = require('./middleware/rateLimit');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
 // Tests and the server entry point can each start their own app instance.
-function createApp() {
+function createApp(mountRoutes = (app) => app.use('/api/v1', require('./routes'))) {
     const app = express();
 
     app.disable('x-powered-by');
@@ -24,7 +23,7 @@ function createApp() {
         res.status(200).json({ status: 'ok', env: config.env });
     });
 
-    app.use('/api/v1', routes);
+    mountRoutes(app);
 
     app.use(notFoundHandler);
     app.use(errorHandler);

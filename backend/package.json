@@ -3,11 +3,13 @@
   "version": "0.1.0",
   "description": "Cortex Cloud Backend - optional auth, sync metadata, and collaboration service. Never required for the desktop app to run.",
   "private": true,
-  "main": "src/server.js",
+  "main": "src/deployments/compatibility.js",
   "license": "MIT",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "start": "node src/deployments/compatibility.js",
+    "dev": "node --watch src/deployments/compatibility.js",
+    "start:auth": "node src/deployments/identity.js",
+    "start:catalog": "node src/deployments/catalog.js",
     "migrate": "node src/db/migrate.js",
     "test": "node --test"
   },

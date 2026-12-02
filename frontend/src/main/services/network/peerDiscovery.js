@@ -1,16 +1,15 @@
 /**
  * Cortex - LAN Peer Discovery via UDP Broadcast
  *
- * When CORTEX_MESH_EXPERIMENTAL=1 the full secure mesh is active:
+ * CORTEX_MESH_EXPERIMENTAL=1 enables signed LAN announcements:
  *   • Ed25519 per-device identity keypair (generated once, stored to disk)
  *   • Every broadcast message is signed; signatures are verified on receipt
  *   • Replay protection: messages older than 2× DISCOVERY_INTERVAL are rejected
  *   • Peer-map hard cap: MAX_PEERS
  *   • Strict schema validation on every incoming message
  *
- * Without the flag the service provides basic peer-count discovery with no
- * cryptographic guarantees.  Set CORTEX_MESH_EXPERIMENTAL=1 to enable the
- * authenticated mesh before any security-sensitive deployment.
+ * Signatures identify a self-asserted discovery key. Trusted pairing is
+ * required separately before authorizing document transfers.
  */
 
 const dgram = require('dgram');
@@ -24,6 +23,7 @@ const DISCOVERY_INTERVAL = 5000;
 const PEER_TIMEOUT = 20000;
 const PROTOCOL_MAGIC = 'CORTEX_MESH_V1';
 const MAX_PEERS = 50;
+const MAX_ANNOUNCEMENT_BYTES = 2048;
 const REPLAY_WINDOW_MS = DISCOVERY_INTERVAL * 2; // 10 s
 
 // ── Ed25519 identity helpers ──────────────────────────────────────────────────
@@ -39,7 +39,8 @@ function _verifySignature(publicKeyDer, payload, signatureB64) {
             format: 'der',
             type: 'spki',
         });
-        return crypto.verify(null, Buffer.from(payload), publicKey, Buffer.from(signatureB64, 'base64'));
+        return publicKey.asymmetricKeyType === 'ed25519'
+            && crypto.verify(null, Buffer.from(payload), publicKey, Buffer.from(signatureB64, 'base64'));
     } catch {
         return false;
     }
@@ -58,6 +59,9 @@ function _loadOrCreateIdentity(identityPath) {
                 format: 'der',
                 type: 'pkcs8',
             });
+            if (privateKey.asymmetricKeyType !== 'ed25519' || !/^[0-9a-f]{12}$/.test(raw.peerId)) {
+                throw new Error('Invalid mesh identity');
+            }
             const publicKey = crypto.createPublicKey(privateKey);
             return { privateKey, publicKey, publicKeyDer: _exportPublicKeyDer(publicKey), peerId: raw.peerId };
         } catch { /* fall through */ }
@@ -83,15 +87,15 @@ function _loadOrCreateIdentity(identityPath) {
 
 // ── Schema validation ─────────────────────────────────────────────────────────
 
-const BASE_FIELDS = ['magic', 'peerId', 'name', 'ts'];
-const SECURE_FIELDS = ['magic', 'publicKey', 'payload', 'sig'];
-
 function _validateBase(data) {
-    return BASE_FIELDS.every((f) => data[f] != null);
+    return data && typeof data.peerId === 'string' && /^[0-9a-f]{12}$/.test(data.peerId)
+        && typeof data.name === 'string' && data.name.length <= 128 && Number.isSafeInteger(data.ts);
 }
 
 function _validateSecure(data) {
-    return SECURE_FIELDS.every((f) => data[f] != null);
+    return typeof data.publicKey === 'string' && data.publicKey.length <= 64
+        && typeof data.sig === 'string' && data.sig.length === 88
+        && typeof data.payload === 'string';
 }
 
 // ── PeerDiscovery ─────────────────────────────────────────────────────────────
@@ -111,12 +115,11 @@ class PeerDiscovery {
             this.peerId = crypto.randomBytes(6).toString('hex');
         }
 
-        this.peerName = `${os.userInfo().username}'s ${os.hostname()}`;
+        this.peerName = `Cortex ${this.peerId.slice(-4)}`;
         this.peers = new Map();
         this.socket = null;
         this.broadcastTimer = null;
         this.cleanupTimer = null;
-        this.docCount = 0;
         this.running = false;
         this.onPeersChanged = null;
     }
@@ -165,8 +168,6 @@ class PeerDiscovery {
         }
     }
 
-    setDocCount(count) { this.docCount = count; }
-
     getPeers() {
         const now = Date.now();
         return Array.from(this.peers.values()).map((p) => {
@@ -189,8 +190,6 @@ class PeerDiscovery {
             const inner = JSON.stringify({
                 peerId: this.peerId,
                 name: this.peerName,
-                docs: this.docCount,
-                os: `${os.platform()} ${os.release()}`,
                 ts: Date.now(),
             });
             const sig = _signPayload(this._identity.privateKey, inner);
@@ -205,8 +204,6 @@ class PeerDiscovery {
                 magic: PROTOCOL_MAGIC,
                 peerId: this.peerId,
                 name: this.peerName,
-                docs: this.docCount,
-                os: `${os.platform()} ${os.release()}`,
                 ts: Date.now(),
             }));
         }
@@ -220,6 +217,7 @@ class PeerDiscovery {
     // ── Receive ─────────────────────────────────────────────────────────────
 
     _handleMessage(msg, rinfo) {
+        if (msg.length > MAX_ANNOUNCEMENT_BYTES) return;
         try {
             const outer = JSON.parse(msg.toString());
             if (outer.magic !== PROTOCOL_MAGIC) return;
@@ -234,10 +232,7 @@ class PeerDiscovery {
     _handleSecureMessage(outer, rinfo) {
         if (!_validateSecure(outer)) return;
 
-        if (!_verifySignature(outer.publicKey, outer.payload, outer.sig)) {
-            console.warn('[Cortex Mesh] Bad signature from', rinfo.address);
-            return;
-        }
+        if (!_verifySignature(outer.publicKey, outer.payload, outer.sig)) return;
 
         let inner;
         try { inner = JSON.parse(outer.payload); } catch { return; }
@@ -245,10 +240,7 @@ class PeerDiscovery {
 
         // Replay protection
         const age = Date.now() - Number(inner.ts);
-        if (age < 0 || age > REPLAY_WINDOW_MS) {
-            console.warn('[Cortex Mesh] Replay detected (age=%dms) from %s', age, rinfo.address);
-            return;
-        }
+        if (age < 0 || age > REPLAY_WINDOW_MS) return;
 
         if (inner.peerId === this.peerId) return;
 
@@ -258,6 +250,8 @@ class PeerDiscovery {
         }
 
         const isNew = !this.peers.has(inner.peerId);
+        const previous = this.peers.get(inner.peerId);
+        if (previous && (previous.publicKey !== outer.publicKey || inner.ts <= previous.announcementTime)) return;
         this.peers.set(inner.peerId, {
             id: inner.peerId,
             name: String(inner.name || 'Unknown').slice(0, 64),
@@ -266,6 +260,7 @@ class PeerDiscovery {
             docs: Number(inner.docs) || 0,
             os: String(inner.os || 'Unknown').slice(0, 64),
             publicKey: outer.publicKey,
+            announcementTime: inner.ts,
             lastSeen: Date.now(),
             status: 'online',
         });

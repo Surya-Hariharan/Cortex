@@ -1,38 +1,71 @@
-const fs = require('fs');
-const path = require('path');
+const { open } = require('node:fs/promises');
+const { extname } = require('node:path');
+const { createHash } = require('node:crypto');
+const { Worker } = require('node:worker_threads');
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
-/**
- * Extract text from a PDF file and chunk it
- * @param {string} filePath - absolute path to the PDF
- * @param {number} chunkSize - characters per chunk
- * @param {number} overlap - overlap between chunks
- * @returns {Promise<Array<{content: string, chunkIndex: number}>>}
- */
-async function extractPdfText(filePath, chunkSize = 512, overlap = 50) {
-    if (path.extname(filePath).toLowerCase() !== '.pdf') throw new Error('Select a PDF document.');
-    const file = await fs.promises.open(filePath, 'r');
-    let buffer;
+async function readPdf(filePath) {
+    if (extname(filePath).toLowerCase() !== '.pdf') throw new Error('Select a PDF document.');
+    const file = await open(filePath, 'r');
     try {
         const { size } = await file.stat();
         if (size > MAX_PDF_BYTES) throw new Error('PDF exceeds the 25 MB import limit.');
-        buffer = await file.readFile();
-        if (buffer.length > MAX_PDF_BYTES) throw new Error('PDF exceeds the 25 MB import limit.');
+        const buffer = Buffer.alloc(size + 1);
+        let bytesRead = 0;
+        while (bytesRead < buffer.length) {
+            const { bytesRead: count } = await file.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+            if (count === 0) break;
+            bytesRead += count;
+        }
+        if (size !== bytesRead) throw new Error('The PDF changed while it was being read.');
+        if (!buffer.subarray(0, Math.min(1024, bytesRead)).includes('%PDF-')) {
+            throw new Error('The selected file does not contain a PDF header.');
+        }
+        return buffer.subarray(0, bytesRead);
     } finally {
         await file.close();
     }
-    // Load the parser only when a PDF is imported so chunking can run on its own.
-    // Use .default || mod to support both the real CJS export and ESM-interop mocks.
-    const pdfParseModule = require('pdf-parse');
-    const pdfParse = pdfParseModule.default || pdfParseModule;
-    const data = await pdfParse(buffer);
-    const text = data.text || '';
+}
 
-    if (!text.trim()) {
-        return [{ content: `[Empty PDF: ${path.basename(filePath)}]`, chunkIndex: 0 }];
+function extractPages(original) {
+    return new Promise((resolve, reject) => {
+        const worker = new Worker(require.resolve('./pdfWorker'), {
+            workerData: original,
+            resourceLimits: { maxOldGenerationSizeMb: 192 },
+        });
+        const timer = setTimeout(() => {
+            reject(new Error('PDF extraction exceeded the time limit.'));
+            void worker.terminate();
+        }, 30_000);
+        worker.once('message', ({ pages, error }) => {
+            if (error) reject(new Error(error));
+            else resolve(pages);
+        });
+        worker.once('error', () => reject(new Error('Could not read the PDF.')));
+        worker.once('exit', () => {
+            clearTimeout(timer);
+            reject(new Error('PDF extraction stopped before it completed.'));
+        });
+    });
+}
+
+async function normalizePdf(filePath) {
+    const original = await readPdf(filePath);
+    const pages = await extractPages(original);
+    const chunks = [];
+    const pagesNeedingReview = [];
+    for (const [index, page] of pages.entries()) {
+        const pageNumber = index + 1;
+        const text = page.normalize('NFC').replace(/\u0000/g, '').trim();
+        if (!text) {
+            pagesNeedingReview.push(pageNumber);
+            continue;
+        }
+        for (const { content } of chunkText(text)) {
+            if (content) chunks.push({ pageNumber, content, chunkIndex: chunks.length });
+        }
     }
-
-    return chunkText(text, chunkSize, overlap);
+    return { original, checksum: createHash('sha256').update(original).digest('hex'), chunks, pagesNeedingReview };
 }
 
 /**
@@ -81,4 +114,4 @@ function chunkText(text, chunkSize = 512, overlap = 50) {
     return chunks;
 }
 
-module.exports = { extractPdfText, chunkText };
+module.exports = { normalizePdf, chunkText };

@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { useCore } from '../../context/CoreContext';
 import {
     BookOpen,
     FileText,
@@ -12,7 +11,7 @@ import {
     CheckCircle2,
     AlertCircle,
     Trash2,
-    MoreHorizontal,
+    Download,
     Zap,
     Mic,
     Image as ImageIcon,
@@ -20,7 +19,7 @@ import {
     Plus,
     RefreshCw,
 } from 'lucide-react';
-import { documents as docsApi, getUserId } from '../../services/api.js';
+import { documents as docsApi } from '../../services/api.js';
 
 function inferType(mimeType = '', fileName = '') {
     if (mimeType === 'application/pdf' || fileName.endsWith('.pdf')) return 'pdf';
@@ -54,34 +53,27 @@ const STATUS_CONFIG = {
     processing: { label: 'Processing', icon: Zap, color: 'text-amber-500 bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/50' },
     pending: { label: 'Pending', icon: Clock, color: 'text-slate-400 bg-slate-50 dark:bg-dark-800 border-slate-200 dark:border-dark-700' },
     failed: { label: 'Failed', icon: AlertCircle, color: 'text-red-500 bg-red-50 dark:bg-red-900/20 border-red-100 dark:border-red-800/50' },
+    review: { label: 'Needs review', icon: AlertCircle, color: 'text-amber-500 bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/50' },
 };
 
 const FILTERS = ['All', 'PDFs', 'Scans', 'Research', 'Recordings'];
 
-export default function Library({ onUploadPdf, onToast }) {
-    const { isOnline } = useCore();
+export default function Library({ onUploadPdf, onToast, userStream }) {
     const [files, setFiles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState('list');
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState('All');
 
-    const userId = getUserId();
-
     useEffect(() => {
-        if (!isOnline) return;
         loadDocuments();
-        const timer = setInterval(loadDocuments, 30000);
-        return () => clearInterval(timer);
-    }, [isOnline]);
+    }, [userStream]);
 
     async function loadDocuments() {
         setLoading(true);
         try {
-            const res = await docsApi.list(userId);
-            // Backend returns { documents: [...] } or just an array
-            const list = Array.isArray(res) ? res : (res?.documents ?? []);
-            setFiles(list);
+            const res = await docsApi.list(userStream);
+            setFiles(res.documents);
         } catch (err) {
             onToast?.(`Failed to load library: ${err.message}`, 'error');
         } finally {
@@ -89,13 +81,27 @@ export default function Library({ onUploadPdf, onToast }) {
         }
     }
 
+    async function importPdf() {
+        if (await onUploadPdf?.()) await loadDocuments();
+    }
+
     async function handleDelete(id) {
         try {
-            await docsApi.delete(id);
+            const result = await docsApi.delete(id, userStream);
+            if (!result.deleted) return;
             setFiles(prev => prev.filter(f => f.id !== id));
             onToast?.('File deleted', 'success');
         } catch (err) {
             onToast?.(`Delete failed: ${err.message}`, 'error');
+        }
+    }
+
+    async function saveOriginal(id) {
+        try {
+            const result = await docsApi.saveOriginal(id, userStream);
+            if (result.success) onToast?.('Original PDF saved.', 'success');
+        } catch (err) {
+            onToast?.(err.message, 'error');
         }
     }
 
@@ -154,10 +160,10 @@ export default function Library({ onUploadPdf, onToast }) {
             </p>
             <button
                 type="button"
-                onClick={onUploadPdf}
+                onClick={importPdf}
                 className="h-9 px-4 inline-flex items-center gap-2 bg-synapse-600 hover:bg-synapse-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-sm"
             >
-                <Plus size={15} /> Upload File
+                <Plus size={15} /> Import PDF
             </button>
         </div>
     ) : (
@@ -202,10 +208,10 @@ export default function Library({ onUploadPdf, onToast }) {
                             </button>
                             <button
                                 type="button"
-                                onClick={onUploadPdf}
+                                onClick={importPdf}
                                 className="h-9 px-4 inline-flex items-center gap-2 bg-synapse-600 hover:bg-synapse-700 text-white text-xs font-semibold rounded-xl transition-colors shadow-sm"
                             >
-                                <Plus size={15} /> Upload File
+                                <Plus size={15} /> Import PDF
                             </button>
                         </div>
                     </div>
@@ -340,8 +346,8 @@ export default function Library({ onUploadPdf, onToast }) {
                                                                 <button type="button" onClick={() => handleDelete(file.id)} aria-label="Delete file" className="h-8 w-8 inline-flex items-center justify-center hover:bg-white dark:hover:bg-dark-700 rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-dark-600 transition-all text-slate-400 hover:text-red-500 opacity-0 group-hover:opacity-100">
                                                                     <Trash2 size={14} />
                                                                 </button>
-                                                                <button type="button" aria-label="More actions" className="h-8 w-8 inline-flex items-center justify-center hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-all text-slate-400">
-                                                                    <MoreHorizontal size={14} />
+                                                                <button type="button" onClick={() => saveOriginal(file.id)} aria-label="Save original PDF" className="h-8 w-8 inline-flex items-center justify-center hover:bg-slate-100 dark:hover:bg-dark-800 rounded-lg transition-all text-slate-400">
+                                                                    <Download size={14} />
                                                                 </button>
                                                             </div>
                                                         </td>
@@ -383,7 +389,7 @@ export default function Library({ onUploadPdf, onToast }) {
                                 {/* Upload Card */}
                                 <button
                                     type="button"
-                                    onClick={onUploadPdf}
+                                    onClick={importPdf}
                                     className="border-2 border-dashed border-slate-200 dark:border-dark-800 rounded-2xl p-4 flex flex-col items-center justify-center gap-2.5 text-slate-400 dark:text-dark-500 hover:border-synapse-400 hover:text-synapse-500 transition-all min-h-[164px]"
                                 >
                                     <Upload size={24} />

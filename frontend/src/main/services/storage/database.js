@@ -1,7 +1,8 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const { encryptText, decryptText, encryptEmbedding, decryptEmbedding } = require('./encryption');
+const { encryptText, decryptText, encryptEmbedding, decryptEmbedding, _encryptBuffer, _decryptBuffer } = require('./encryption');
+const { getMasterKey } = require('./keyStore');
 
 let db = null;
 
@@ -36,6 +37,7 @@ function initializeDatabase(dbPath) {
 
     // Enable WAL mode for better performance
     db.pragma('journal_mode = WAL');
+    db.pragma('foreign_keys = ON');
 
     // Create tables
     db.exec(`
@@ -116,6 +118,27 @@ function initializeDatabase(dbPath) {
 
     CREATE INDEX IF NOT EXISTS idx_documents_subject ON documents(subject);
     CREATE INDEX IF NOT EXISTS idx_embeddings_doc_id ON embeddings(doc_id);
+
+    CREATE TABLE IF NOT EXISTS local_pdf_sources (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id),
+      stream TEXT NOT NULL,
+      checksum TEXT NOT NULL,
+      title TEXT NOT NULL,
+      original BLOB NOT NULL,
+      original_size INTEGER NOT NULL CHECK (original_size > 0),
+      pages_needing_review TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (owner_id, stream, checksum)
+    );
+
+    CREATE TABLE IF NOT EXISTS local_pdf_chunks (
+      source_id INTEGER NOT NULL REFERENCES local_pdf_sources(id) ON DELETE CASCADE,
+      ordinal INTEGER NOT NULL CHECK (ordinal >= 0),
+      page_number INTEGER NOT NULL CHECK (page_number >= 1),
+      content TEXT NOT NULL,
+      PRIMARY KEY (source_id, ordinal)
+    );
   `);
 
     // Additive columns for optional cloud sync - better-sqlite3 has no
@@ -151,6 +174,70 @@ function getDatabase() {
 class DatabaseWrapper {
     constructor(database) {
         this.db = database;
+    }
+
+    saveLocalPdf(ownerId, stream, title, pdf) {
+        const findSource = this.db.prepare(
+            'SELECT id FROM local_pdf_sources WHERE owner_id = ? AND stream = ? AND checksum = ?'
+        );
+        const insertSource = this.db.prepare(`
+            INSERT INTO local_pdf_sources (owner_id, stream, checksum, title, original, original_size, pages_needing_review)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `);
+        const insertChunk = this.db.prepare(`
+            INSERT INTO local_pdf_chunks (source_id, ordinal, page_number, content) VALUES (?, ?, ?, ?)
+        `);
+        return this.db.transaction(() => {
+            const existing = findSource.get(ownerId, stream, pdf.checksum);
+            if (existing) return { id: existing.id, duplicate: true };
+            const source = insertSource.run(ownerId, stream, pdf.checksum, encryptText(title),
+                _encryptBuffer(pdf.original, getMasterKey()), pdf.original.length, JSON.stringify(pdf.pagesNeedingReview));
+            for (const chunk of pdf.chunks) {
+                insertChunk.run(source.lastInsertRowid, chunk.chunkIndex, chunk.pageNumber, encryptText(chunk.content));
+            }
+            return { id: source.lastInsertRowid, duplicate: false };
+        }).immediate();
+    }
+
+    *localPdfChunks(ownerId, stream) {
+        const rows = this.db.prepare(`
+            SELECT s.id, s.title, c.ordinal, c.page_number, c.content
+            FROM local_pdf_sources s JOIN local_pdf_chunks c ON c.source_id = s.id
+            WHERE s.owner_id = ? AND s.stream = ?
+        `).iterate(ownerId, stream);
+        for (const row of rows) {
+            yield { docId: row.id, title: decryptText(row.title), content: decryptText(row.content),
+                pageNumber: row.page_number, chunkIndex: row.ordinal };
+        }
+    }
+
+    getLocalPdf(ownerId, stream, sourceId) {
+        const row = this.db.prepare(`
+            SELECT title, original FROM local_pdf_sources WHERE owner_id = ? AND stream = ? AND id = ?
+        `).get(ownerId, stream, sourceId);
+        if (!row) return null;
+        return { title: decryptText(row.title), original: _decryptBuffer(row.original, getMasterKey()) };
+    }
+
+    listLocalPdfs(ownerId, stream) {
+        const rows = this.db.prepare(`
+            SELECT s.id, s.title, s.stream, strftime('%Y-%m-%dT%H:%M:%SZ', s.created_at) AS created_at, s.pages_needing_review,
+                s.original_size, count(c.ordinal) AS chunk_count
+            FROM local_pdf_sources s LEFT JOIN local_pdf_chunks c ON c.source_id = s.id
+            WHERE s.owner_id = ? AND s.stream = ?
+            GROUP BY s.id ORDER BY s.id DESC
+        `).all(ownerId, stream);
+        return rows.map((row) => ({
+            id: row.id, title: decryptText(row.title), subject: row.stream,
+            created_at: row.created_at, mime_type: 'application/pdf', chunk_count: row.chunk_count,
+            file_size: row.original_size,
+            status: row.pages_needing_review === '[]' ? 'indexed' : 'review',
+        }));
+    }
+
+    deleteLocalPdf(ownerId, stream, sourceId) {
+        return this.db.prepare('DELETE FROM local_pdf_sources WHERE owner_id = ? AND stream = ? AND id = ?')
+            .run(ownerId, stream, sourceId).changes > 0;
     }
 
     // ── Users ─────────────────────────────────────────────────────────────

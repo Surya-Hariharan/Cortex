@@ -1,19 +1,19 @@
 const { verifySupabaseAccessToken } = require('../utils/supabaseToken');
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
     const header = req.headers.authorization || '';
-    const [scheme, token] = header.split(' ');
-    if (scheme !== 'Bearer' || !token) {
+    const [scheme, token, extra] = header.split(' ');
+    if (scheme?.toLowerCase() !== 'bearer' || !token || extra !== undefined) {
         return res.status(401).json({ error: 'unauthorized', detail: 'Missing bearer token.' });
     }
     try {
-        const payload = verifySupabaseAccessToken(token);
+        const payload = await verifySupabaseAccessToken(token);
         req.user = { id: payload.sub, email: payload.email };
         req.accessToken = token;
-        next();
     } catch (_err) {
         return res.status(401).json({ error: 'unauthorized', detail: 'Invalid or expired access token.' });
     }
+    next();
 }
 
 module.exports = { authenticate };

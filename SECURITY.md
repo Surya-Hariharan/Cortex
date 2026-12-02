@@ -1,9 +1,28 @@
 # Security policy
 
-Report vulnerabilities privately to [surya@cortex.app](mailto:surya@cortex.app). Include the affected version or commit, component, expected behavior, and impact. Share redacted logs or test data. Keep credentials, private documents, account identifiers, and undisclosed vulnerability details out of public issues.
+[Report a vulnerability](#report-a-vulnerability) · [Disclosure and fixes](#disclosure-and-fixes) · [Protect configuration and backups](#protect-configuration-and-backups)
+
+## Report a vulnerability
+
+Send a private report to the maintainer. [Email the maintainer](mailto:surya@cortex.app?subject=Cortex%20security%20report)
+
+<details>
+<summary>What to include in a report</summary>
+
+- The affected version or commit and component.
+- The expected behavior, observed behavior, and potential impact.
+- Supporting details using redacted logs or test data.
+
+</details>
+
+Keep credentials, private documents, account identifiers, and undisclosed vulnerability details out of public issues.
+
+## Disclosure and fixes
 
 The active development branch is the target for fixes. Coordinate public disclosure with the maintainer so affected users can update.
 
-Use the [desktop template](.env.example) and [backend template](backend/.env.example) to set up your environment. Keep actual configuration files and desktop user data private. Use HTTPS for the remote API and safeguard the device key with any SQLite backup.
+## Protect configuration and backups
 
-See the [security model and audit findings](backend/docs/SECURITY.md) for controls, limitations, and deployment risks.
+Use HTTPS for remote API access. Keep actual configuration files and Electron user data private, and safeguard the device key alongside any SQLite backup. [Desktop template](.env.example) · [Backend template](backend/.env.example)
+
+For implementation controls, open findings, and deployment limits, see the [security review](backend/docs/SECURITY.md).

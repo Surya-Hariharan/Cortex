@@ -1,8 +1,10 @@
 # Cortex
 
-Cortex is a local-first study workspace for students. The Electron app supports local sign-in, an offline guest mode, rich-text workspace pages, and text extraction from PDFs. An optional Express backend provides cloud accounts, encrypted sync, backup metadata, and collaboration APIs.
+Cortex is a local-first study workspace for students. Create rich-text pages, import text from PDFs, and keep working offline. An optional cloud service adds accounts, encrypted sync for supported resources, backup markers, and collaboration APIs.
 
-## Start the desktop app
+[Quick start](#quick-start) · [Try the desktop app](#try-the-desktop-app) · [Feature status](#feature-status) · [Documentation](#documentation)
+
+## Quick start
 
 Install Node.js 22.12 or later, Python, and a C/C++ toolchain for the Electron SQLite rebuild. Run these commands from the repository root.
 
@@ -11,20 +13,48 @@ npm run setup:frontend
 npm --prefix frontend start
 ```
 
-Use `npm run dev:frontend` for development or `npm run build` to build the renderer. A BGE model is optional. Put its `model.onnx` and `tokenizer.json` in `frontend/models/bge-small-en-v1.5/` or the corresponding directory in Electron user data.
+<details>
+<summary>Develop locally or enable local embeddings</summary>
 
-## Current feature boundaries
+- Run `npm run dev:frontend` for the development app or `npm run build` to build the renderer.
+- To enable BGE embeddings, place `model.onnx` and `tokenizer.json` in `frontend/models/bge-small-en-v1.5/` or `models/bge-small-en-v1.5/` under Electron user data. Cortex uses a hash-based fallback when the model is unavailable.
 
-- Workspace editing and PDF import use local storage. The PDF importer extracts text and accepts files up to 25 MB. Scanned documents need OCR elsewhere.
-- The local search service can return ranked excerpts. The Knowledge screen still uses a placeholder for search and generated answers.
-- Cloud sync supports notes and workspace pages. A second device needs the account's content key, whose automatic transfer is pending.
-- LAN discovery requires consent. The share action reports reachable peers.
+</details>
 
-## Repository guide
+<details>
+<summary>Connect the optional cloud service</summary>
 
-- `frontend/src/main/` contains Electron startup, preload IPC, SQLite, PDF import, local AI, and the desktop cloud client.
-- `frontend/src/renderer/` contains the React interface.
-- `backend/` contains the optional API and PostgreSQL migrations. Follow the [backend setup](backend/README.md), then set `CORTEX_CLOUD_API_URL` in the root `.env` to connect.
-- Run `npm test` for both packages. Package-specific commands are `npm run test:frontend` and `npm run test:backend`.
+1. Configure and start the [backend](backend/README.md).
+2. Copy [the desktop settings template](.env.example) to `.env` in the repository root and set `CORTEX_CLOUD_API_URL` to the backend address.
+3. Restart Cortex, open **Settings → Cloud & Sync**, and create or connect a cloud account. Desktop sign-in uses a separate local account.
 
-See [architecture](docs/ARCHITECTURE.md), [contributing](CONTRIBUTING.md), the [security policy](SECURITY.md), and the [MIT license](LICENSE).
+</details>
+
+## Try the desktop app
+
+1. Create a local account or sign in. The app also offers guest access when offline on a fresh install.
+2. Open **Workspace**, create a page, and add a few lines of text. Restart Cortex and reopen the page to see what was saved locally.
+3. Open **Search → My Library** and use the PDF upload action with a text-based PDF up to 25 MiB. Image-only scans require OCR before import.
+
+## Feature status
+
+| Area | Current behavior |
+| --- | --- |
+| Workspace | Rich-text pages are saved on the device. |
+| PDF import | The desktop extracts and indexes text locally. |
+| Knowledge and projects | The prompt bar supports <kbd>Enter</kbd> to submit and <kbd>Shift</kbd> + <kbd>Enter</kbd> for a newline. The Knowledge screen uses a placeholder adapter for search and chat. Project content is session-only. |
+| Account recovery | Local password reset is unavailable. Cloud account recovery is a separate backend flow. |
+| Cloud sync and backups | Sync covers notes and workspace pages. Automatic content-key transfer and full historical restore are pending. See the [backend limits](backend/docs/ARCHITECTURE.md#sync-and-backups). |
+| LAN sharing | Discovery requires consent. The share action reports reachable peers. |
+
+## Documentation
+
+| I want to… | Start here |
+| --- | --- |
+| Trace desktop startup, local storage, or cloud sync | [Cortex architecture](docs/ARCHITECTURE.md) |
+| Run the cloud API or look up a route | [Backend setup](backend/README.md) · [API reference](backend/docs/API.md) |
+| Build, test, or submit a change | [Contributing](CONTRIBUTING.md) · [Verification guide](backend/docs/TESTING.md) |
+| See what changed | [Changelog](CHANGELOG.md) |
+| Participate or report a concern | [Code of conduct](CODE_OF_CONDUCT.md) · [Security policy](SECURITY.md) |
+
+Cortex is available under the [MIT license](LICENSE).

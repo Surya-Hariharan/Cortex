@@ -1,6 +1,24 @@
 # Cloud API reference
 
-Application routes use `/api/v1` and JSON. `GET /health` is outside that prefix and checks process liveness. Routes below require a Supabase bearer access token unless marked public. API errors use `{ error, detail }`.
+[Make a request](#make-a-request) · [Accounts](#accounts) · [Sync and backup](#sync-and-backup) · [Collaboration and notifications](#collaboration-and-notifications)
+
+## Make a request
+
+Application routes use the `/api/v1` prefix and JSON. Routes below require `Authorization: Bearer <access token>` with a Supabase access token unless marked public. `GET /health` is public and uses the server root.
+
+<details>
+<summary>Check liveness and read the current profile</summary>
+
+Run these examples against the default local port. Set the shell variable `CORTEX_ACCESS_TOKEN` to the access token from a successful cloud sign-in before calling the profile route.
+
+```sh
+curl http://localhost:4000/health
+curl -H "Authorization: Bearer ${CORTEX_ACCESS_TOKEN}" http://localhost:4000/api/v1/users/me
+```
+
+Application errors typically use `{ error, detail }`. The general rate limiter can also return a plain-text response. Check the HTTP status before parsing the body.
+
+</details>
 
 ## Accounts
 
@@ -22,19 +40,19 @@ Application routes use `/api/v1` and JSON. `GET /health` is outside that prefix 
 | `GET` and `PUT /users/me/preferences` | Read or replace `{ preferences }`. |
 | `GET /users/me/subscription` | Read plan and status. |
 
-A device contains `fingerprint` and `name`, with optional `platform` and `publicKey`.
+A device contains `fingerprint` and `name`, with optional `platform` and `publicKey`. Desktop local sign-in uses a separate identity path.
 
 ## Sync and backup
 
 | Method and route | Input or behavior |
 | --- | --- |
-| `POST /sync/push` | `{ deviceId, blobs }`. Each blob includes `resourceType`, `resourceId`, `ciphertext`, `nonce`, `baseVersion` and optional `deleted`. Returns HTTP 207 with `accepted` and `conflicts`. |
-| `GET /sync/pull` | Optional `since` ISO timestamp, `limit` and `deviceId`. Returns `{ blobs, cursor, hasMore }`. |
+| `POST /sync/push` | `{ deviceId, blobs }` with 1 to 200 blobs. Each blob includes `resourceType`, `resourceId`, base64 `ciphertext` and `nonce`, `baseVersion`, and optional `deleted`. Returns HTTP 207 with `accepted` and `conflicts`. |
+| `GET /sync/pull` | Optional `since` ISO timestamp, `limit` from 1 to 1,000, and `deviceId`. Returns `{ blobs, cursor, hasMore }`. |
 | `GET /sync/resource/:type/:id/versions` | Get account-scoped replaced versions. |
 | `GET /sync/status` | List account sync metadata. |
 | `POST /backups` | Create a backup marker with optional `deviceId`, `kind` and `label`. |
 | `GET /backups` | List backup markers. |
-| `POST /backups/:backupId/restore` | Fetch ciphertext covered by the current restore implementation. |
+| `POST /backups/:backupId/restore` | Returns `{ backup, blobs }`. See [restore limits](ARCHITECTURE.md#sync-and-backups). |
 
 ## Collaboration and notifications
 

@@ -1,22 +1,41 @@
 # Contributing to Cortex
 
-## From issue to pull request
+[Propose a change](#propose-a-change) · [Find the code](#find-the-code) · [Prepare a pull request](#prepare-a-pull-request)
 
-1. Open or claim a [GitHub issue](https://github.com/Surya-Hariharan/Cortex/issues). Describe the user outcome, acceptance criteria, and offline behavior where relevant.
-2. Branch from `main`. Use a descriptive name such as `325-fix-page-sync`. For changes spanning both packages, agree on the API request, response, and errors in the issue.
-3. Open a focused pull request linked to the issue. Include verification results and any setup, migration, or behavior changes.
-4. Review the acceptance criteria and CI results before merging.
+## Propose a change
 
-## Naming and ownership
+1. Open or claim an issue. Describe the user outcome, acceptance criteria, and offline behavior where relevant. [GitHub issues](https://github.com/Surya-Hariharan/Cortex/issues)
+2. Branch from `main` with a descriptive name such as `325-fix-page-sync`.
+3. For changes spanning both packages, agree on the API request, response, and error behavior in the issue.
 
-| Area | Location and convention |
+## Find the code
+
+| Area | Location and conventions |
 | --- | --- |
-| React | `frontend/src/renderer/`, PascalCase components and `useSomething.js` hooks |
-| Electron | `frontend/src/main/`, camelCase services exposed to React through preload |
-| Cloud API | `backend/src/`, `domain.layer.js` with kebab-case compound domains |
-| Migrations | `backend/src/db/migrations/`, sequential `NNN_description.sql` names |
-| Tests | Each package's `tests/` folder, `behavior.test.cjs` names |
+| React | [Renderer](frontend/src/renderer/) with PascalCase components and `useSomething.js` hooks |
+| Electron | [Main process](frontend/src/main/) with camelCase services exposed through preload |
+| Cloud API | [Backend source](backend/src/) with `domain.layer.js` files and kebab-case compound domains |
+| Migrations | [Migration directory](backend/src/db/migrations/) with sequential `NNN_description.sql` names |
+| Tests | [Desktop tests](frontend/tests/) and [backend tests](backend/tests/) with `behavior.test.cjs` names |
 
-Run `npm run test:frontend` and `npm run build` for desktop changes. Run `npm run test:backend` for API changes. Use `npm test` for changes that cross the boundary. See the [verification guide](backend/docs/TESTING.md) for live tests.
+## Prepare a pull request
 
-Follow the [code of conduct](CODE_OF_CONDUCT.md). Report potential vulnerabilities through the [security policy](SECURITY.md).
+| If you changed… | Run from the repository root |
+| --- | --- |
+| The desktop app | `npm run test:frontend` and `npm run build` |
+| The cloud API | `npm run test:backend` |
+| Both packages | `npm test` and `npm run build` |
+
+- [ ] Link the issue and explain the user-visible change.
+- [ ] Record the commands you ran and their results.
+- [ ] Call out changes to configuration, migrations, and offline behavior where relevant.
+- [ ] Review the acceptance criteria and CI results before merging.
+
+<details>
+<summary>Choose a manual check</summary>
+
+Use the [verification guide](backend/docs/TESTING.md) for a cold desktop start, renderer checks, or cloud integration tests.
+
+</details>
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately using the [security policy](SECURITY.md).

@@ -1,15 +1,41 @@
 # PostgreSQL schema
 
-Run `npm run migrate` from `backend/` against Supabase PostgreSQL. The runner applies files in filename order, records them in `schema_migrations`, and commits each migration in a transaction.
+[Apply migrations](#apply-migrations) · [Find a migration](#find-a-migration) · [Data and access](#data-and-access)
+
+## Apply migrations
+
+From `backend/`, run the following command against configured Supabase PostgreSQL.
+
+```sh
+npm run migrate
+```
+
+The runner applies files in filename order, logs applied files in `schema_migrations`, and commits each migration in a transaction. [Backend setup](../README.md#local-setup)
+
+## Find a migration
 
 | Migration | Data |
 | --- | --- |
 | [001](../src/db/migrations/001_users.sql) | Profiles, devices, preferences, and subscriptions tied to Supabase users |
 | [002](../src/db/migrations/002_auth_tokens.sql) | Compatibility migration for Supabase Auth |
 | [003](../src/db/migrations/003_sync.sql) | Current ciphertext, replaced versions, and device sync metadata |
-| [004](../src/db/migrations/004_collaboration.sql) | Friends, workspaces, organizations, role grants and invitations |
+| [004](../src/db/migrations/004_collaboration.sql) | Friends, workspaces, organizations, role grants, and invitations |
 | [005](../src/db/migrations/005_notifications.sql) | Notifications and push token records |
 | [006](../src/db/migrations/006_backup.sql) | Backup cursors, counts, and restore status |
 | [007](../src/db/migrations/007_activity_logs.sql) | Account and sync audit events |
 
-Sync rows are unique by account, resource type, and resource ID. The server can see timestamps, versions, and deletion status. The desktop encrypts content before sending it. The backend must enforce authorization independently of database foreign keys. Review the [audit](SECURITY.md) before granting direct Supabase client access.
+## Data and access
+
+<details>
+<summary>What the server can see</summary>
+
+Sync rows are unique by account, resource type, and resource ID. PostgreSQL stores ciphertext along with timestamps, version numbers, and deletion status. The desktop encrypts the content before upload.
+
+</details>
+
+<details>
+<summary>Where authorization is enforced</summary>
+
+The backend enforces account and role checks independently of foreign keys. Direct Supabase client access has a separate grants and row-level security boundary. Check the [open findings](SECURITY.md#open-findings) before granting direct access.
+
+</details>

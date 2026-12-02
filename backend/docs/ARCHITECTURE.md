@@ -1,19 +1,38 @@
 # Backend architecture
 
-Application endpoints use `/api/v1`. `/health` reports process liveness. Routes validate inputs, controllers shape responses, services enforce business and authorization rules, and repositories query PostgreSQL.
+[Request flow](#request-flow) · [Identity and authorization](#identity-and-authorization) · [Sync and backups](#sync-and-backups) · [Collaboration](#collaboration)
+
+## Request flow
+
+Application endpoints use `/api/v1`. The separate `/health` endpoint reports process liveness.
+
+```mermaid
+flowchart LR
+  Client["Desktop cloud client"] --> Route["Routes and middleware"]
+  Route --> Controller["Controllers"]
+  Controller --> Service["Services"]
+  Service --> Repo["Repositories"]
+  Repo --> DB["PostgreSQL"]
+  Service --> Auth["Supabase Auth"]
+```
+
+Routes attach authentication, validation, and role checks where required. Controllers handle HTTP input and responses. Services enforce business rules and coordinate operations. Repositories own database queries.
 
 ## Identity and authorization
 
-Supabase issues access and refresh tokens. The API verifies HS256, the authenticated audience, expiry, and the project issuer when configured. Since the API database connection can bypass row-level security, resource-level checks remain necessary.
+Supabase issues access and refresh tokens. The API requires an HS256 access token with an authenticated audience and expiration, and checks the project issuer when configured. The API database connection can bypass row-level security, so services and repositories must scope resource access to the authenticated account.
 
 ## Sync and backups
 
-Clients push ciphertext and a base version and pull account-scoped revisions. PostgreSQL retains current and replaced ciphertext. The desktop decrypts locally and saves divergent edits as conflict copies. Device key transfer remains incomplete.
-
-Backups store timestamps and counts. Restore currently returns live rows that fall within the stored timestamp. Full historical reconstruction is pending.
+| Operation | Current behavior |
+| --- | --- |
+| Push | The client submits ciphertext and a base version. PostgreSQL retains current and replaced versions. |
+| Pull | The client fetches account-scoped changes and decrypts them locally. The desktop preserves divergent edits as conflict copies. |
+| Device enrollment | A device needs the account's content key. Automatic transfer to a second device remains incomplete. |
+| Backup | The server records a sync cursor and counts. Restore returns current rows at or before the cursor. Historical reconstruction is pending. |
 
 ## Collaboration
 
-The backend stores friends, organizations, workspace roles and invitations. An invitation is consumed transactionally for the intended confirmed account. The desktop's shared-content key exchange remains incomplete.
+The API stores friends, organizations, workspace roles, and invitations. An invitation is consumed transactionally for the intended confirmed account. The desktop's shared-content key exchange remains incomplete.
 
-The [API](API.md), [database reference](DATABASE.md), and [security audit](SECURITY.md) give additional implementation details.
+[Cloud API](API.md) · [Database reference](DATABASE.md) · [Security review](SECURITY.md)

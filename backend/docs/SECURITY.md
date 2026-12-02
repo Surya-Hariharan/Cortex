@@ -1,10 +1,17 @@
 # Security review
 
-Reviewed December 1, 2026. Findings come from source inspection, local checks, and the npm advisory feed. Live Supabase role policies and multi-device synchronization still require deployment verification.
+This page records the December 1, 2026 review, which used source inspection, local checks, and the npm advisory feed. Live Supabase role policies and multi-device sync remain deployment verification items.
 
-The post-update dependency audit found zero high or critical advisories in either package. Four frontend findings remain at low or moderate severity and two backend findings remain at moderate severity. The initial backend report included the [proxy-addr advisory](https://github.com/advisories/GHSA-jqcg-44mw-7w3h) and the [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
+[Resolved findings](#resolved-findings) · [Open findings](#open-findings) · [Deployment checks](#deployment-checks)
 
-## Fixed in the workspace
+<details>
+<summary>Dependency audit snapshot</summary>
+
+The December 1 post-update audit found zero high or critical advisories in either package, four low or moderate findings in the frontend, and two moderate findings in the backend. The initial backend report included the [proxy-addr advisory](https://github.com/advisories/GHSA-jqcg-44mw-7w3h) and the [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Use the [verification commands](TESTING.md#automated-checks) for a fresh result.
+
+</details>
+
+## Resolved findings
 
 | Finding | Change |
 | --- | --- |
@@ -16,7 +23,7 @@ The post-update dependency audit found zero high or critical advisories in eithe
 | Startup · Optional models delayed the renderer, and LAN discovery could start before consent. | Open the window first and start discovery through the consent path. |
 | Dependencies · The initial audit reported high and critical findings. | Apply compatible updates and upgrade affected runtime dependencies. |
 
-## Remaining findings
+## Open findings
 
 | Priority | Finding and impact | Evidence |
 | --- | --- | --- |
@@ -28,6 +35,14 @@ The post-update dependency audit found zero high or critical advisories in eithe
 | Medium | Local profiles share the OS user data and device key. PDF parsing runs in Electron main, and the file-size cap does not bound decoded content. | [Electron main](../../frontend/src/main/index.js) |
 | Medium | Development email logging can expose one-time codes and invite links to log readers. | [Email service](../src/services/email.service.js) |
 
-The Electron renderer uses sandboxing and context isolation. Main blocks renderer-initiated navigation, new windows, and session permission requests. Cloud payloads are encrypted on the device. Use HTTPS for remote access, protect server secrets and user data, and follow the [reporting policy](../../SECURITY.md).
+## Deployment checks
+
+The Electron renderer uses sandboxing and context isolation. Main blocks renderer-initiated navigation, new windows, and session permission requests. Cloud payloads are encrypted on the device.
 
 Electron imports only its supported settings from the root dotenv file. PostgreSQL, Supabase service role, JWT, and MailerLite credentials belong in `backend/.env` or the backend deployment's secret store.
+
+- [ ] Serve the remote API over HTTPS and protect user data and server credentials.
+- [ ] Verify Supabase grants and row-level policies with the deployed roles.
+- [ ] Verify device enrollment and restore behavior before relying on cloud recovery.
+
+[Hosted verification guide](TESTING.md#hosted-checks) · [Private reporting policy](../../SECURITY.md)

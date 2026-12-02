@@ -11,8 +11,9 @@
     "dev:renderer": "concurrently \"webpack --config config/webpack.config.js --watch\" \"wait-on dist/renderer/index.html && electron .\"",
     "build": "cross-env NODE_ENV=production webpack --config config/webpack.config.js --mode production",
     "build:watch": "webpack --config config/webpack.config.js --watch",
-    "rebuild": "electron-rebuild -f -w better-sqlite3",
-    "setup": "npm ci && npm run rebuild",
+    "install:dependencies": "node scripts/native-headers.cjs node",
+    "rebuild": "node scripts/native-headers.cjs electron",
+    "setup": "npm run install:dependencies && npm run rebuild",
     "test": "cross-env ELECTRON_RUN_AS_NODE=1 electron --test"
   },
   "keywords": [
